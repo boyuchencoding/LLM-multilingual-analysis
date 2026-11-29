@@ -15,8 +15,17 @@ ENV_DIR=${ENV_DIR:-$SCRATCH_DIR/conda/mling}
 export CONDA_PKGS_DIRS=$SCRATCH_DIR/conda/pkgs
 export PIP_CACHE_DIR=$SCRATCH_DIR/pip_cache
 
+# "module" is a shell function that child shells may not inherit.
+if ! type module >/dev/null 2>&1; then
+  for f in /etc/profile.d/lmod.sh /etc/profile.d/modules.sh /usr/share/lmod/lmod/init/bash; do
+    [ -f "$f" ] && source "$f" && break
+  done
+fi
+echo "step: module load"
 module load anaconda3/2026.07
+echo "step: conda hook ($(command -v conda))"
 eval "$(conda shell.bash hook)"
+echo "step: create env at $ENV_DIR"
 if [ ! -d "$ENV_DIR" ]; then
   conda create -y -p "$ENV_DIR" python=3.12
 fi
