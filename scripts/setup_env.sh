@@ -27,7 +27,9 @@ echo "step: conda hook ($(command -v conda))"
 eval "$(conda shell.bash hook)"
 echo "step: create env at $ENV_DIR"
 if [ ! -d "$ENV_DIR" ]; then
-  conda create -y -p "$ENV_DIR" python=3.12
+  # conda-forge only: the Anaconda default channels require accepting their
+  # Terms of Service, and conda-forge's Python ships Python.h as well.
+  conda create -y -p "$ENV_DIR" --override-channels -c conda-forge python=3.12
 fi
 conda activate "$ENV_DIR"
 
