@@ -16,6 +16,13 @@ English as control). See `PLAN.md` for the research questions and timeline.
 The repository is ASCII-only: Chinese strings are written as `\uXXXX` escapes.
 
 ## Usage
+On the cluster, set up once on a compute node (conda Python is required,
+see `scripts/setup_env.sh`), then activate in every new shell:
+```bash
+bash scripts/setup_env.sh
+source scripts/activate_env.sh
+```
+
 ```bash
 pip install -r requirements.txt
 python -m pytest -q tests                  # no GPU needed

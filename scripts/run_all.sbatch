@@ -13,9 +13,9 @@
 set -euo pipefail
 
 cd "$SLURM_SUBMIT_DIR"
-SCRATCH_DIR=${SCRATCH:-/scratch/$USER}
-export HF_HOME=${HF_HOME:-$SCRATCH_DIR/hf_cache}
-source "${VENV:-$SCRATCH_DIR/venvs/mling}/bin/activate"
+set +u  # module and conda activation scripts reference unset variables
+source scripts/activate_env.sh
+set -u
 
 nvidia-smi
 bash scripts/run_all.sh
