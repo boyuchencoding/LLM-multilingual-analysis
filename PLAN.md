@@ -15,12 +15,12 @@ Note: the proposal's prompt (b) "reason in Chinese" is already a crude version o
 - **Data:** MGSM zh (250) as the main set, MGSM en as the control. Stretch goal: CMATH (Chinese-native), to check for translation artifacts.
 - **Models (7–8B):** Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, and one reasoning model (DeepSeek-R1-Distill-Qwen-7B or Qwen3-8B). Use vLLM, greedy decoding for the main runs, plus 5 samples at T=0.6 so that "switch propensity" is a per-question rate rather than a single noisy bit.
 - **Prompts:** (a) none, (b) reason in Chinese, (c) reason in English. 3 models × 3 prompts × 250 questions, plus the en control.
-- **Answer extraction:** the last number in the output, or a `答案/Answer:` pattern. Check it by hand on 30 outputs.
+- **Answer extraction:** the last number in the output, or an explicit "Answer:" marker (including its Chinese equivalent). Check it by hand on 30 outputs.
 
 ## Core tooling (weeks 1–2)
 1. `generate.py`: run models via vLLM and save JSONL (question id, model, prompt, full trace, final answer, correct).
 2. `langid.py`: strip numbers, equations and LaTeX, then compute the share of Han characters vs. Latin words per **step**. Label each step zh / en / mixed, and each trace zh / en / mixed (e.g. ≥90% = pure, otherwise mixed). Validate by hand on ~100 steps and report agreement. For reasoning models, handle the `<think>` block and the final answer separately.
-3. `segment.py`: split traces into steps on newlines or sentence punctuation (。.!?\n), keeping the step index and relative position.
+3. `segment.py`: split traces into steps on newlines or sentence-ending punctuation (including the full-width Chinese marks) or newlines, keeping the step index and relative position.
 4. `eval.py`: accuracy with Wilson/bootstrap 95% CIs (n=250 is small, so use paired comparisons: McNemar between prompts).
 
 ## Experiments
@@ -30,7 +30,7 @@ Note: the proposal's prompt (b) "reason in Chinese" is already a crude version o
 | 3 | RQ1/RQ2: language share, accuracy by language label, and accuracy conditional on switched vs. unswitched traces (control for difficulty, e.g. compare within question using the en-prompt accuracy) |
 | 3–4 | RQ3: tag each step as restate / plan / compute / verify / final. Define the key step operationally (e.g. the step containing the largest numeric intermediate result, or the step where correct and incorrect samples diverge). Report P(en \| step type) and the switch position distribution. |
 | 4 | RQ4: per-question switch rate (from the 5 samples) as the target. Features: question length, number of quantities, number magnitude, reasoning-step count from the en reference solution, English loanword/unit presence, en-prompt accuracy as a difficulty proxy. Logistic regression and gradient-boosted trees with grouped CV, plus a probe on the last-token hidden state if time permits. Baseline: predict the majority rate. |
-| 4 | RQ5: for each question where the original trace switched, produce (i) instruction-forced zh and (ii) prefill-forced zh (start the CoT with a Chinese sentence such as "首先，"). Verify with langid that the trace stayed Chinese. Paired comparison of original vs. forced: accuracy, length, and where the original would have switched. Include forced-en as the opposite arm. |
+| 4 | RQ5: for each question where the original trace switched, produce (i) instruction-forced zh and (ii) prefill-forced zh (start the CoT with a short Chinese opening phrase meaning "First,"). Verify with langid that the trace stayed Chinese. Paired comparison of original vs. forced: accuracy, length, and where the original would have switched. Include forced-en as the opposite arm. |
 | 5 | Manual analysis of 50–100 mixed/switched traces (triggers: math terms, long outputs, equations, verification), then writeup |
 
 ## Deliverables
