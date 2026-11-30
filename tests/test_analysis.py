@@ -135,3 +135,15 @@ def test_pipeline_recovers_planted_effects(tmp_path):
     assert abs(row["delta"] - 0.25) < 1e-9 and row["delta_lo"] > 0
     assert row["n_switched_questions"] == 10 and row["delta_on_switched"] == 1.0
     assert row["alt_off_share"] == 0
+
+
+def test_word_arithmetic_is_compute_and_key():
+    # R1-style Chinese: "the remaining eggs are 16 minus 3, equals 9" and
+    # "can earn 9 times 2, equals 18 dollars".
+    zh = ["\u5269\u4e0b\u7684\u86cb\u662f16\u51cf\u53bb3\u518d\u51cf\u53bb4\uff0c\u7b49\u4e8e9\u9897\u3002",
+          "\u53ef\u4ee5\u8d5a9\u4e58\u4ee52\uff0c\u7b49\u4e8e18\u7f8e\u5143\u3002"]
+    roles, key = step_roles(zh, 18.0)
+    assert roles == ["compute", "compute"] and key == 1
+    en = ["She has 16 minus 3 minus 4 eggs left.", "She makes 9 times 2 equals 18 dollars."]
+    roles, key = step_roles(en, 18.0)
+    assert roles == ["compute", "compute"] and key == 1

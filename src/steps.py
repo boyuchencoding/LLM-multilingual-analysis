@@ -22,8 +22,18 @@ VERIFY = re.compile(
     r"|\u68c0\u67e5|\u9a8c\u8bc1|\u786e\u8ba4|\u6838\u5bf9|\u7b49\u7b49|\u4e0d\u5bf9",
     re.I,
 )
+# Arithmetic written in words. English: times, plus, minus, divided by,
+# multiplied by. Chinese: multiplied by, times, plus, add, minus, subtract,
+# divided by.
+OP_WORDS = (r"(?:times|plus|minus|divided\s+by|multiplied\s+by"
+            r"|\u4e58\u4ee5|\u4e58|\u52a0\u4e0a|\u52a0|\u51cf\u53bb|\u51cf|\u9664\u4ee5)")
+# "Equals" in words. English: equals, equal to. Chinese: equals, obtain, is (as).
+EQ_WORDS = r"(?:=|equals?(?:\s+to)?|\u7b49\u4e8e|\u5f97\u5230|\u4e3a)"
 COMPUTE = re.compile(
-    r"\d\s*(?:[-+*/=x\u00d7\u00f7]|\\times|\\div|\\cdot)\s*\\?\$?\d|=\s*\\?\$?-?\d"
+    r"\d\s*(?:[-+*/=x\u00d7\u00f7]|\\times|\\div|\\cdot)\s*\\?\$?\d"
+    r"|\d\s*" + OP_WORDS + r"\s*\\?\$?\d"
+    r"|" + EQ_WORDS + r"\s*\\?\$?-?\d",
+    re.I,
 )
 DIGIT = re.compile(r"\d")
 
@@ -34,8 +44,9 @@ def _fmt(gold: float) -> str:
 
 def key_pattern(gold: float):
     g = re.escape(_fmt(gold))
-    # "= 18", "= $18", "= 18.0", but not "= 180" or "= 18.5"
-    return re.compile(r"=\s*\\?\$?\s*" + g + r"(?:\.0+)?(?!\d)(?!\.\d)")
+    # "= 18", "= $18", "= 18.0", "equals 18" (en or zh), not "= 180" or "= 18.5"
+    return re.compile(EQ_WORDS + r"\s*\\?\$?\s*" + g + r"(?:\.0+)?(?!\d)(?!\.\d)",
+                      re.I)
 
 
 def step_roles(steps, gold):
