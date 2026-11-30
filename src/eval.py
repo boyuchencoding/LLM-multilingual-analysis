@@ -32,6 +32,7 @@ def score_record(rec: dict) -> dict:
     pred = extract_answer(final)
     stats = trace_stats(trace)
     row = {k: rec[k] for k in ("qid", "lang", "model", "mode", "prefill", "sample")}
+    row["instr_pos"] = rec.get("instr_pos") or "after"
     row.update(
         gold=rec["gold"],
         pred=pred,
@@ -55,10 +56,10 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df["prefill"] = df["prefill"].fillna("none")
     out = []
-    for key, g in df.groupby(["model", "lang", "mode", "prefill"]):
+    for key, g in df.groupby(["model", "lang", "mode", "prefill", "instr_pos"]):
         k, n = int(g["correct"].sum()), len(g)
         lo, hi = wilson(k, n)
-        row = dict(zip(["model", "lang", "mode", "prefill"], key))
+        row = dict(zip(["model", "lang", "mode", "prefill", "instr_pos"], key))
         row.update(n=n, acc=k / n, acc_lo=lo, acc_hi=hi,
                    zh_share=g["zh_share"].mean(),
                    frac_zh=(g["label"] == "zh").mean(),

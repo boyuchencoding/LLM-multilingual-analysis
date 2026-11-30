@@ -13,7 +13,7 @@ import json
 import os
 
 from .data import load_mgsm
-from .prompts import MODES, LANGS, PREFILLS, build_messages
+from .prompts import MODES, LANGS, POSITIONS, PREFILLS, build_messages
 
 
 def main():
@@ -22,6 +22,9 @@ def main():
     ap.add_argument("--lang", choices=LANGS, default="zh")
     ap.add_argument("--mode", choices=MODES, default="none")
     ap.add_argument("--prefill", choices=sorted(PREFILLS), default=None)
+    ap.add_argument("--instr-position", choices=POSITIONS, default="after",
+                    help="add a second copy of the language instruction before "
+                         "the question (both) or in a system prompt (system)")
     ap.add_argument("--n", type=int, default=1, help="samples per question")
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--top-p", type=float, default=1.0)
@@ -53,7 +56,7 @@ def main():
     prefixes = []
     for it in items:
         text = tok.apply_chat_template(
-            build_messages(it["question"], args.lang, args.mode),
+            build_messages(it["question"], args.lang, args.mode, args.instr_position),
             tokenize=False,
             add_generation_prompt=True,
             **tmpl_kwargs,
@@ -86,6 +89,7 @@ def main():
                     "model": args.model,
                     "mode": args.mode,
                     "prefill": args.prefill,
+                    "instr_pos": args.instr_position,
                     "sample": k,
                     "gold": it["gold"],
                     # The prefix is part of the prompt, so re-attach it here.

@@ -66,6 +66,9 @@ def parse_record(rec):
     other = OTHER[exp]
     model = rec["model"].split("/")[-1]
     cond = cond_name((rec["lang"], rec["mode"], prefill))
+    instr_pos = rec.get("instr_pos") or "after"
+    if instr_pos != "after":  # instruction-position experiment
+        cond += f"+{instr_pos}"
     n = len(steps)
     han = latin = 0
     step_rows = []
@@ -226,6 +229,34 @@ def _cv_scores(X, y_cont, y_bin, seed=0):
         out["auc_cv"] = np.nan
         out["note"] = f"too few positive/negative questions ({pos}/{len(y_bin) - pos}) for AUC"
     return out, coefs
+
+
+def instr_position(gens, base="zh/en/none"):
+    """Instruction-position experiment: does an extra copy of the language
+    instruction reduce slipping back, and more so in long traces? Length bins
+    are tertiles of the baseline's trace length, per model, so every variant
+    is compared on the same length scale."""
+    rows = []
+    for model in models_in(gens):
+        g = gens[(gens["model"] == model) & gens["cond"].str.startswith(base)]
+        g = g[g["cond"].isin([base, base + "+both", base + "+system"])]
+        if g["cond"].nunique() < 2 or base not in set(g["cond"]):
+            continue
+        edges = np.quantile(g.loc[g["cond"] == base, "n_chars"], [1 / 3, 2 / 3])
+        g = g.assign(length=np.select(
+            [g["n_chars"] <= edges[0], g["n_chars"] <= edges[1]],
+            ["short", "medium"], "long"))
+        for cond, gc in g.groupby("cond"):
+            row = {"model": model, "cond": cond, "n": len(gc),
+                   "acc": gc["correct"].mean(), "off_share": gc["off_share"].mean(),
+                   "frac_has_off": gc["has_off"].mean(),
+                   "mean_chars": gc["n_chars"].mean()}
+            for b in ("short", "medium", "long"):
+                gb = gc[gc["length"] == b]
+                row[f"frac_has_off_{b}"] = gb["has_off"].mean() if len(gb) else np.nan
+                row[f"n_{b}"] = len(gb)
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 RQ4_CONDS = ("zh/en/none", "en/zh/none")
@@ -430,6 +461,7 @@ def run(results_dir, out_dir, questions=None):
     tables.update(rq3(gens, steps))
     tables.update(rq4(gens, questions))
     tables.update(rq5(gens))
+    tables["instr_position"] = instr_position(gens)
     for name, df in tables.items():
         df.to_csv(os.path.join(out_dir, f"{name}.csv"), index=False)
     off = (gens.groupby(["model", "cond"])
@@ -462,7 +494,7 @@ def main():
     pd.set_option("display.max_columns", None)
     for name in ("overview", "rq3_by_role", "rq3_by_key_step", "rq3_acc_by_off",
                  "rq3_acc_within_question", "rq4_prediction", "rq4_coefficients",
-                 "rq5_counterfactual"):
+                 "rq5_counterfactual", "instr_position"):
         print(f"\n== {name}")
         print(tables[name].round(3).to_string(index=False))
     print(f"\nwrote tables and figures to {args.out}")

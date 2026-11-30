@@ -173,3 +173,25 @@ def test_within_question_controls_for_difficulty():
     # Questions with only one kind of sample are left out.
     rows = [r for r in rows if not (r["qid"] == 0 and r["has_off"])]
     assert within_question(pd.DataFrame(rows)).iloc[0]["n_questions"] == 19
+
+
+def test_instr_position_conditions_are_separate(tmp_path):
+    import json as _json
+    from src.analyze import instr_position, load
+    d = tmp_path / "res"
+    d.mkdir()
+    for pos, slip_every in (("after", 2), ("both", 4)):
+        name = "m_zh_en" + ("" if pos == "after" else f"_instr{pos}")
+        with open(d / f"{name}.jsonl", "w") as f:
+            for q in range(30):
+                for s in range(2):
+                    out = _trace("en", slip_last=(q % slip_every == 0))
+                    f.write(_json.dumps({"qid": q, "lang": "zh", "model": "org/m",
+                                         "mode": "en", "prefill": None,
+                                         "instr_pos": pos, "sample": s,
+                                         "gold": 18.0, "output": out}) + "\n")
+    gens, _ = load(str(d))
+    assert set(gens["cond"]) == {"zh/en/none", "zh/en/none+both"}
+    t = instr_position(gens).set_index("cond")
+    assert t.loc["zh/en/none", "frac_has_off"] == 0.5
+    assert abs(t.loc["zh/en/none+both", "frac_has_off"] - 8 / 30) < 1e-9

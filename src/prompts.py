@@ -38,11 +38,40 @@ PREFILLS = {
 }
 
 
-def build_user_message(question: str, lang: str, mode: str) -> str:
+# The language part of the instruction alone, for the extra copy placed by
+# the instruction-position experiment.
+_STEP = {
+    ("zh", "zh"): STEP_ZH,
+    ("zh", "en"): STEP_EN,
+    ("en", "en"): STEP_EN,
+    ("en", "zh"): STEP_EN_FOR_ZH_MODE,
+}
+
+# Where the language instruction appears. "after" is the main setting: once,
+# after the question. The others ADD a second copy of the language part:
+# "both" before the question, "system" in a system prompt. If slipping back
+# comes from the instruction being diluted over a long trace, an extra copy
+# should reduce it.
+POSITIONS = ("after", "both", "system")
+
+
+def build_user_message(question: str, lang: str, mode: str,
+                       position: str = "after") -> str:
     if (lang, mode) not in _INSTR:
         raise ValueError(f"unsupported (lang, mode): {(lang, mode)}")
-    return f"{question.strip()}\n\n{_INSTR[(lang, mode)]}"
+    msg = f"{question.strip()}\n\n{_INSTR[(lang, mode)]}"
+    if position == "both":
+        msg = f"{_STEP[(lang, mode)]}\n\n{msg}"
+    return msg
 
 
-def build_messages(question: str, lang: str, mode: str):
-    return [{"role": "user", "content": build_user_message(question, lang, mode)}]
+def build_messages(question: str, lang: str, mode: str, position: str = "after"):
+    if position not in POSITIONS:
+        raise ValueError(f"unknown instruction position: {position}")
+    if position != "after" and (lang, mode) not in _STEP:
+        raise ValueError("instruction position needs a language instruction (mode zh/en)")
+    messages = [{"role": "user",
+                 "content": build_user_message(question, lang, mode, position)}]
+    if position == "system":
+        messages.insert(0, {"role": "system", "content": _STEP[(lang, mode)]})
+    return messages

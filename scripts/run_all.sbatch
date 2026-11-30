@@ -18,4 +18,5 @@ source scripts/activate_env.sh
 set -u
 
 nvidia-smi
-bash scripts/run_all.sh
+# SCRIPT selects the experiment, e.g. SCRIPT=scripts/run_instr_position.sh
+bash "${SCRIPT:-scripts/run_all.sh}"

@@ -74,3 +74,18 @@ def test_score_record_end_to_end():
            "sample": 0, "gold": 42.0, "output": ZH_STEP + "\n" + ANS_ZH}
     row = score_record(rec)
     assert row["correct"] and row["label"] == "zh"
+
+
+def test_instruction_positions():
+    from src.prompts import STEP_EN, build_messages
+    after = build_messages("Q", "zh", "en", "after")
+    both = build_messages("Q", "zh", "en", "both")
+    system = build_messages("Q", "zh", "en", "system")
+    assert len(after) == 1 and after[0]["content"].count(STEP_EN) == 1
+    assert both[0]["content"].startswith(STEP_EN)
+    assert both[0]["content"].count(STEP_EN) == 2
+    assert system[0] == {"role": "system", "content": STEP_EN}
+    assert system[1] == after[0]
+    import pytest
+    with pytest.raises(ValueError):
+        build_messages("Q", "zh", "none", "both")
