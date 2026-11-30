@@ -10,6 +10,9 @@ English as control). See `PLAN.md` for the research questions and timeline.
 - `src/answer.py`   think/answer splitting and numeric answer extraction
 - `src/langid.py`   Han vs. Latin detection, step segmentation, switch stats
 - `src/eval.py`     accuracy with Wilson CIs, language shares, per-step records
+- `src/steps.py`    heuristic step roles (restate/plan/compute/verify/final) and key step
+- `src/analyze.py`  RQ3 switch position, RQ4 switch prediction, RQ5 counterfactual,
+  with figures and a CSV table behind every figure
 - `scripts/run_all.sh` full sweep, then eval
 - `tests/`          CPU-only unit tests
 
@@ -32,8 +35,15 @@ python -m src.eval results/*.jsonl --out results/summary.csv --records results/r
 ```
 
 `results/records.jsonl` has one row per generation with the per-step language
-labels (`step_labels`), `has_en_step`, and `first_en_rel`, which feed the
-switch-position, switch-prediction and counterfactual analyses.
+labels (`step_labels`), `has_en_step`, and `first_en_rel`.
+
+Analyses (reads the generation files directly; loads MGSM question text for
+the RQ4 features):
+```bash
+python -m src.analyze results --out results/analysis
+```
+"Off-language" means not in the condition's expected reasoning language: an
+English step under no instruction, a Chinese step under "reason in English".
 
 ## Notes
 - Gated models (Llama) need `huggingface-cli login` on the cluster.

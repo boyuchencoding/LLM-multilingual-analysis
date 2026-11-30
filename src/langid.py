@@ -10,8 +10,12 @@ import re
 HAN = re.compile(r"[\u4e00-\u9fff]")
 LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
 MATH_SPANS = re.compile(
-    r"\$\$.*?\$\$|\$[^$]*\$|\\\(.*?\\\)|\\\[.*?\\\]|\\boxed\{[^}]*\}", re.S
+    r"\$\$.*?\$\$|\\\(.*?\\\)|\\\[.*?\\\]|\\boxed\{[^}]*\}", re.S
 )
+# Single-dollar spans are ambiguous: "$9 \times 2$" is LaTeX, but
+# "sells for $2, so she makes $18" is currency around English words.
+DOLLAR_SPAN = re.compile(r"\$([^$]*)\$")
+WORDY = re.compile(r"[A-Za-z]{3,}")
 LATEX_CMD = re.compile(r"\\[A-Za-z]+")
 # Answer-marker lines (English or Chinese) are format, not reasoning.
 ANSWER_LINE = re.compile(r"^\s*(?:answer|\u7b54\u6848)\s*[:\uff1a].*$", re.I | re.M)
@@ -24,9 +28,16 @@ EN_THRESH = 0.1  # at or below this -> "en"; in between -> "mixed"
 MIN_UNITS = 2    # fewer content units than this -> "none"
 
 
+def _dollar(m):
+    inner = m.group(1)
+    # Keep the text if it contains real words (currency); drop it if it is math.
+    return f" {inner} " if WORDY.search(LATEX_CMD.sub(" ", inner)) else " "
+
+
 def clean(text: str) -> str:
     text = ANSWER_LINE.sub("", text)
     text = MATH_SPANS.sub(" ", text)
+    text = DOLLAR_SPAN.sub(_dollar, text)
     return LATEX_CMD.sub(" ", text)
 
 

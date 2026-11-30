@@ -1,0 +1,137 @@
+"""Tests for step roles, currency handling and the analysis pipeline.
+The end-to-end test plants known effects in synthetic data and checks that
+the analysis recovers them. Non-ASCII text uses escapes."""
+import json
+import os
+
+from src.analyze import expected_lang, run
+from src.langid import count_units
+from src.steps import step_roles
+
+# Chinese steps: "First compute the remaining eggs." / "The remaining eggs are
+# 16 - 3 - 4 = 9." / "So she earns 9 * 2 = 18 dollars a day." / "Answer: 18"
+ZH_PLAN = "\u5148\u8ba1\u7b97\u5269\u4e0b\u7684\u86cb\u3002"
+ZH_COMPUTE = "\u5269\u4e0b\u7684\u86cb\u662f 16 - 3 - 4 = 9 \u9897\u3002"
+ZH_KEY = "\u6240\u4ee5\u6bcf\u5929\u8d5a 9 * 2 = 18 \u7f8e\u5143\u3002"
+ZH_ANS = "\u7b54\u6848\uff1a"
+EN_PLAN = "First we compute the remaining eggs."
+EN_COMPUTE = "The remaining eggs are 16 - 3 - 4 = 9 eggs."
+EN_KEY = "So she earns 9 * 2 = 18 dollars every day."
+
+
+def test_step_roles_and_key():
+    steps = ["Janet has 16 eggs.", "First we find the rest.", "16 - 3 - 4 = 9.",
+             "Wait, let me check that.", "Then 9 * 2 = 18.", "Answer: 18"]
+    roles, key = step_roles(steps, 18.0)
+    assert roles == ["restate", "plan", "compute", "verify", "compute", "final"]
+    assert key == 4
+
+
+def test_key_requires_exact_gold():
+    _, key = step_roles(["9 * 20 = 180."], 18.0)
+    assert key is None
+
+
+def test_currency_dollars_keep_english_words():
+    _, latin = count_units("She sells each egg for $2, so she makes $18 a day.")
+    assert latin >= 8
+    _, latin = count_units("$9 \\times 2 = 18$")
+    assert latin == 0
+
+
+def test_expected_lang():
+    assert expected_lang("zh", "none", "none") == "zh"
+    assert expected_lang("zh", "en", "none") == "en"
+    assert expected_lang("zh", "none", "zh") == "zh"
+    assert expected_lang("en", "none", "none") == "en"
+
+
+def _trace(lang, switch_key=False, slip_last=False, answer=18, think=False):
+    if lang == "zh":
+        steps = [ZH_PLAN, ZH_COMPUTE, EN_KEY if switch_key else ZH_KEY]
+        tail = f"{ZH_ANS}{answer}"
+    else:
+        steps = [EN_PLAN, EN_COMPUTE, ZH_KEY if slip_last else EN_KEY]
+        tail = f"Answer: {answer}"
+    body = "\n".join(steps)
+    return f"<think>\n{body}\n</think>\n{tail}" if think else f"{body}\n{tail}"
+
+
+def _write_synthetic(d, n_q=40, n_s=2):
+    files = {}
+    for model, think in (("org/Qwen2.5-7B-Instruct", False), ("org/Qwen3-8B", True)):
+        short = model.split("/")[-1]
+        for lang, mode, prefill in (("zh", "none", None), ("zh", "none", "zh"),
+                                    ("zh", "zh", None), ("zh", "en", None),
+                                    ("en", "none", None)):
+            recs = []
+            for q in range(n_q):
+                for s in range(n_s):
+                    switched = q % 4 == 0
+                    if (lang, mode, prefill) == ("zh", "none", None):
+                        # Planted: switch at the key step on 1/4 of questions,
+                        # and those questions are answered wrongly.
+                        out = _trace("zh", switch_key=switched,
+                                     answer=17 if switched else 18, think=think)
+                    elif mode == "en":
+                        out = _trace("en", slip_last=q % 5 == 0, think=think)
+                    elif lang == "en":
+                        out = _trace("en", think=think)
+                    else:
+                        out = _trace("zh", think=think)
+                    recs.append({"qid": q, "lang": lang, "model": model, "mode": mode,
+                                 "prefill": prefill, "sample": s, "gold": 18.0,
+                                 "output": out})
+            name = f"{short}_{lang}_{mode}" + (f"_prefill{prefill}" if prefill else "")
+            path = os.path.join(d, f"{name}.jsonl")
+            with open(path, "w", encoding="utf-8") as f:
+                for r in recs:
+                    f.write(json.dumps(r, ensure_ascii=True) + "\n")
+            files[name] = path
+    # A records file in the same folder must be ignored by the loader.
+    with open(os.path.join(d, "records.jsonl"), "w") as f:
+        f.write("{}\n")
+    return files
+
+
+def test_pipeline_recovers_planted_effects(tmp_path):
+    res = tmp_path / "results"
+    res.mkdir()
+    _write_synthetic(str(res))
+    # Longer questions are the ones that switch (q % 4 == 0).
+    questions = {q: ZH_PLAN * (5 if q % 4 == 0 else 1) + f" {q} {q + 2}"
+                 for q in range(40)}
+    out = tmp_path / "analysis"
+    t = run(str(res), str(out), questions)
+
+    for f in ("fig_off_share.png", "fig_position.png", "fig_counterfactual.png",
+              "rq3_by_role.csv", "rq4_prediction.csv", "rq5_counterfactual.csv",
+              "overview.csv"):
+        assert (out / f).exists(), f
+
+    ov = t["overview"].set_index(["model", "cond"])
+    assert abs(ov.loc[("Qwen3-8B", "zh/none/none"), "frac_has_off"] - 0.25) < 1e-9
+    assert ov.loc[("Qwen3-8B", "zh/none/none"), "frac_key_found"] == 1.0
+
+    # RQ3: switches sit on the key step, and switched traces are wrong.
+    k = t["rq3_by_key_step"]
+    k = k[(k["model"] == "Qwen3-8B") & (k["cond"] == "zh/none/none")].set_index("is_key")
+    assert k.loc[True, "off_rate"] > 0.2 and k.loc[False, "off_rate"] == 0
+    a = t["rq3_acc_by_off"]
+    a = a[(a["model"] == "Qwen3-8B") & (a["cond"] == "zh/none/none")].set_index("has_off")
+    assert a.loc[True, "acc"] == 0 and a.loc[False, "acc"] == 1
+    # Slip-back under "reason in English" lands in the last step.
+    pos = t["rq3_by_position"]
+    pos = pos[(pos["model"] == "Qwen3-8B") & (pos["cond"] == "zh/en/none")]
+    assert pos.sort_values("pos_mid")["off_rate"].iloc[-1] > 0
+
+    # RQ4: question length predicts switching almost perfectly.
+    p = t["rq4_prediction"].set_index(["model", "cond"])
+    assert p.loc[("Qwen3-8B", "zh/none/none"), "auc_cv"] > 0.9
+
+    # RQ5: forcing Chinese removes the switches and the errors.
+    cf = t["rq5_counterfactual"].set_index(["model", "comparison"])
+    row = cf.loc[("Qwen3-8B", "prefill zh")]
+    assert abs(row["delta"] - 0.25) < 1e-9 and row["delta_lo"] > 0
+    assert row["n_switched_questions"] == 10 and row["delta_on_switched"] == 1.0
+    assert row["alt_off_share"] == 0
