@@ -195,3 +195,16 @@ def test_instr_position_conditions_are_separate(tmp_path):
     t = instr_position(gens).set_index("cond")
     assert t.loc["zh/en/none", "frac_has_off"] == 0.5
     assert abs(t.loc["zh/en/none+both", "frac_has_off"] - 8 / 30) < 1e-9
+
+
+def test_length_vs_accuracy_sign_test():
+    from src.analyze import length_vs_accuracy
+    cf = pd.DataFrame({
+        "delta":      [0.02, -0.03, 0.01, -0.01, 0.0],
+        "chars_base": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "chars_alt":  [150.0, 50.0, 120.0, 130.0, 200.0],
+    })
+    s = length_vs_accuracy(cf).iloc[0]
+    # The zero-delta row is dropped; 3 of the remaining 4 agree in sign.
+    assert s["n_conditions"] == 4 and s["n_same_sign"] == 3
+    assert 0 < s["sign_test_p"] <= 1

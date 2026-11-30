@@ -352,6 +352,28 @@ def rq5(gens, seed=0):
     return {"rq5_counterfactual": pd.DataFrame(rows)}
 
 
+def length_vs_accuracy(cf):
+    """Across model x condition, does the accuracy change follow the change in
+    reasoning length? Sign test on agreement of the two signs (pairs where
+    either change is exactly zero are dropped) and Spearman correlation of
+    the accuracy change with log2(length ratio). Aggregate-level evidence,
+    not a within-question causal estimate."""
+    from scipy.stats import binomtest, spearmanr
+    if cf.empty:
+        return pd.DataFrame()
+    d = cf.assign(log2_len_ratio=np.log2(cf["chars_alt"] / cf["chars_base"]))
+    nz = d[(d["delta"] != 0) & (d["log2_len_ratio"] != 0)]
+    agree = int((np.sign(nz["delta"]) == np.sign(nz["log2_len_ratio"])).sum())
+    n = len(nz)
+    rho = spearmanr(d["log2_len_ratio"], d["delta"]) if len(d) > 2 else None
+    return pd.DataFrame([{
+        "n_conditions": n, "n_same_sign": agree,
+        "sign_test_p": binomtest(agree, n, 0.5).pvalue if n else np.nan,
+        "spearman_rho": rho.statistic if rho is not None else np.nan,
+        "spearman_p": rho.pvalue if rho is not None else np.nan,
+    }])
+
+
 # ---------------------------------------------------------------- figures
 
 def _style(ax):
@@ -450,6 +472,50 @@ def fig_counterfactual(cf, path):
     plt.close(fig)
 
 
+MARKERS = {"instruct zh": "o", "prefill zh": "s", "instruct en": "^"}
+
+
+def fig_length_vs_accuracy(cf, stats, path):
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    fig, ax = plt.subplots(figsize=(7.0, 4.4), dpi=200)
+    ax.axhline(0, color=AXIS, linewidth=1)
+    ax.axvline(0, color=AXIS, linewidth=1)
+    if not cf.empty:
+        x = np.log2(cf["chars_alt"] / cf["chars_base"])
+        for (_, r), xi in zip(cf.iterrows(), x):
+            ax.errorbar(xi, r["delta"],
+                        yerr=[[r["delta"] - r["delta_lo"]], [r["delta_hi"] - r["delta"]]],
+                        fmt=MARKERS.get(r["comparison"], "o"), color=color_of(r["model"]),
+                        markersize=7, elinewidth=1.2, capsize=0,
+                        markeredgecolor="white", markeredgewidth=1)
+    ax.set_xlabel("Reasoning length vs. no instruction (log2 ratio)", color=INK2, fontsize=9)
+    ax.set_ylabel("Accuracy change vs. no instruction", color=INK2, fontsize=9)
+    title = "Accuracy follows reasoning length"
+    if not stats.empty and stats.iloc[0]["n_conditions"]:
+        s = stats.iloc[0]
+        title += (f": same sign in {int(s['n_same_sign'])}/{int(s['n_conditions'])} "
+                  f"conditions (sign test p = {s['sign_test_p']:.3g})")
+    ax.set_title(title, color=INK, fontsize=10, loc="left")
+    _style(ax)
+    ax.xaxis.grid(True, color=GRID, linewidth=0.8)
+    models = models_in(cf) if not cf.empty else []
+    handles = [Line2D([], [], color=color_of(m), marker="o", linestyle="", markersize=7,
+                      label=m) for m in models]
+    handles += [Line2D([], [], color=INK2, marker=mk, linestyle="", markersize=7,
+                       label=name) for name, mk in MARKERS.items()]
+    if handles:
+        leg = fig.legend(handles=handles, frameon=False, fontsize=8.5,
+                         loc="lower center", ncol=4)
+        for t in leg.get_texts():
+            t.set_color(INK)
+        fig.tight_layout(rect=(0, 0.13, 1, 1))
+    else:
+        fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- main
 
 def run(results_dir, out_dir, questions=None):
@@ -461,6 +527,7 @@ def run(results_dir, out_dir, questions=None):
     tables.update(rq3(gens, steps))
     tables.update(rq4(gens, questions))
     tables.update(rq5(gens))
+    tables["rq5_length_vs_accuracy"] = length_vs_accuracy(tables["rq5_counterfactual"])
     tables["instr_position"] = instr_position(gens)
     for name, df in tables.items():
         df.to_csv(os.path.join(out_dir, f"{name}.csv"), index=False)
@@ -474,6 +541,8 @@ def run(results_dir, out_dir, questions=None):
     fig_position(tables["rq3_by_position"], os.path.join(out_dir, "fig_position.png"))
     fig_counterfactual(tables["rq5_counterfactual"],
                        os.path.join(out_dir, "fig_counterfactual.png"))
+    fig_length_vs_accuracy(tables["rq5_counterfactual"], tables["rq5_length_vs_accuracy"],
+                           os.path.join(out_dir, "fig_length_vs_accuracy.png"))
     return tables
 
 
@@ -494,7 +563,7 @@ def main():
     pd.set_option("display.max_columns", None)
     for name in ("overview", "rq3_by_role", "rq3_by_key_step", "rq3_acc_by_off",
                  "rq3_acc_within_question", "rq4_prediction", "rq4_coefficients",
-                 "rq5_counterfactual", "instr_position"):
+                 "rq5_counterfactual", "rq5_length_vs_accuracy", "instr_position"):
         print(f"\n== {name}")
         print(tables[name].round(3).to_string(index=False))
     print(f"\nwrote tables and figures to {args.out}")
