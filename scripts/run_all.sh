@@ -21,8 +21,9 @@ ALL_MODELS=(
   "qwen25|Qwen/Qwen2.5-7B-Instruct|"
   "llama31|meta-llama/Llama-3.1-8B-Instruct|"
   "qwen3|Qwen/Qwen3-8B|--enable-thinking --max-tokens 8192 --max-model-len 12288"
+  "r1qwen|deepseek-ai/DeepSeek-R1-Distill-Qwen-7B|--enable-thinking --max-tokens 8192 --max-model-len 12288"
 )
-SELECTED=${MODELS:-"qwen25 llama31 qwen3"}
+SELECTED=${MODELS:-"qwen25 llama31 qwen3 r1qwen"}
 
 run() {  # run <out_file> <generate args...>
   local out=$1; shift

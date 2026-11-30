@@ -30,7 +30,8 @@ def main():
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--enable-thinking", action="store_true",
-                    help="pass enable_thinking=True to the chat template (Qwen3)")
+                    help="reasoning model: pass enable_thinking=True to the chat "
+                         "template (Qwen3) and put any prefill inside <think>")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -49,6 +50,7 @@ def main():
 
     tmpl_kwargs = {"enable_thinking": True} if args.enable_thinking else {}
     prompts = []
+    prefixes = []
     for it in items:
         text = tok.apply_chat_template(
             build_messages(it["question"], args.lang, args.mode),
@@ -56,7 +58,14 @@ def main():
             add_generation_prompt=True,
             **tmpl_kwargs,
         )
-        prompts.append(text + prefix)
+        p = prefix
+        # For reasoning models the prefill must go inside the think block,
+        # otherwise it precedes "<think>" and breaks the thinking format.
+        # Some templates (e.g. R1-Distill) already open the block themselves.
+        if p and args.enable_thinking and not text.rstrip().endswith("<think>"):
+            p = "<think>\n" + p
+        prompts.append(text + p)
+        prefixes.append(p)
 
     params = SamplingParams(
         temperature=args.temperature,
@@ -69,7 +78,7 @@ def main():
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
-        for it, out in zip(items, outputs):
+        for it, p, out in zip(items, prefixes, outputs):
             for k, o in enumerate(out.outputs):
                 rec = {
                     "qid": it["qid"],
@@ -80,7 +89,7 @@ def main():
                     "sample": k,
                     "gold": it["gold"],
                     # The prefix is part of the prompt, so re-attach it here.
-                    "output": prefix + o.text,
+                    "output": p + o.text,
                 }
                 f.write(json.dumps(rec, ensure_ascii=True) + "\n")
     print(f"wrote {len(items) * args.n} records to {args.out}")
