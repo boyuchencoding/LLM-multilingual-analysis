@@ -4,7 +4,9 @@ the analysis recovers them. Non-ASCII text uses escapes."""
 import json
 import os
 
-from src.analyze import expected_lang, run
+import pandas as pd
+
+from src.analyze import expected_lang, load, rq4, run, within_question
 from src.langid import count_units
 from src.steps import step_roles
 
@@ -126,8 +128,12 @@ def test_pipeline_recovers_planted_effects(tmp_path):
     assert pos.sort_values("pos_mid")["off_rate"].iloc[-1] > 0
 
     # RQ4: question length predicts switching almost perfectly.
-    p = t["rq4_prediction"].set_index(["model", "cond"])
+    gens, _ = load(str(res))
+    p = rq4(gens, questions, conds=("zh/none/none",))["rq4_prediction"]
+    p = p.set_index(["model", "cond"])
     assert p.loc[("Qwen3-8B", "zh/none/none"), "auc_cv"] > 0.9
+    # The default conditions are the slip-back ones.
+    assert set(t["rq4_prediction"]["cond"]) <= {"zh/en/none", "en/zh/none"}
 
     # RQ5: forcing Chinese removes the switches and the errors.
     cf = t["rq5_counterfactual"].set_index(["model", "comparison"])
@@ -147,3 +153,23 @@ def test_word_arithmetic_is_compute_and_key():
     en = ["She has 16 minus 3 minus 4 eggs left.", "She makes 9 times 2 equals 18 dollars."]
     roles, key = step_roles(en, 18.0)
     assert roles == ["compute", "compute"] and key == 1
+
+
+def test_within_question_controls_for_difficulty():
+    # 20 questions, 4 samples each. Hard questions (qid < 10) switch more and
+    # fail more, so the pooled comparison is confounded by difficulty. Within
+    # a question, switched samples are always wrong: the effect is -1 there.
+    rows = []
+    for q in range(20):
+        hard = q < 10
+        for s in range(4):
+            off = s < (3 if hard else 1)
+            correct = (not off) and (not hard or s == 3)
+            rows.append({"model": "m", "cond": "zh/en/none", "qid": q, "sample": s,
+                         "has_off": off, "correct": correct})
+    w = within_question(pd.DataFrame(rows)).iloc[0]
+    assert w["n_questions"] == 20
+    assert abs(w["delta"] + 1.0) < 1e-9 and w["delta_hi"] < 0
+    # Questions with only one kind of sample are left out.
+    rows = [r for r in rows if not (r["qid"] == 0 and r["has_off"])]
+    assert within_question(pd.DataFrame(rows)).iloc[0]["n_questions"] == 19

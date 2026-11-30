@@ -146,7 +146,32 @@ def rq3(gens, steps):
              .describe()[["count", "mean", "25%", "50%", "75%"]].reset_index())
     return {"rq3_by_role": by_role, "rq3_by_key_step": by_key,
             "rq3_by_position": by_pos, "rq3_acc_by_off": acc,
+            "rq3_acc_within_question": within_question(gens),
             "rq3_first_off_position": first}
+
+
+def within_question(gens, seed=0, min_questions=5):
+    """Accuracy of off-language samples minus on-language samples of the SAME
+    question, averaged over questions that have both kinds of sample. This
+    controls for question difficulty, which the pooled comparison does not."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for (model, cond), g in gens.groupby(["model", "cond"]):
+        per_q = (g.groupby(["qid", "has_off"])["correct"].mean().unstack())
+        if True not in per_q.columns or False not in per_q.columns:
+            continue
+        both = per_q.dropna()
+        if len(both) < min_questions:
+            continue
+        d = (both[True] - both[False]).values
+        delta, lo, hi, p = _paired(d, rng)
+        rows.append({"model": model, "cond": cond, "n_questions": len(both),
+                     "acc_off": both[True].mean(), "acc_on": both[False].mean(),
+                     "delta": delta, "delta_lo": lo, "delta_hi": hi,
+                     "wilcoxon_p": p})
+    return pd.DataFrame(rows, columns=["model", "cond", "n_questions", "acc_off",
+                                       "acc_on", "delta", "delta_lo", "delta_hi",
+                                       "wilcoxon_p"])
 
 
 # ---------------------------------------------------------------- RQ4
@@ -203,9 +228,15 @@ def _cv_scores(X, y_cont, y_bin, seed=0):
     return out, coefs
 
 
-def rq4(gens, questions=None):
-    """Question-level prediction of the off-language rate, per model, for
-    spontaneous switching (zh/none/none) and slip-back (zh/en/none).
+RQ4_CONDS = ("zh/en/none", "en/zh/none")
+
+
+def rq4(gens, questions=None, conds=RQ4_CONDS):
+    """Question-level prediction of the off-language rate, per model, for the
+    conditions where it varies: slipping back to the question language when
+    told to reason in the other one. With no instruction the off-language
+    share is ~0 and its small variation comes from Latin tokens copied from
+    the question (units, names), so predicting it would be an artifact.
     Baseline for R^2 is the mean predictor (R^2 = 0); for AUC it is 0.5."""
     qfeat = question_features(questions) if questions else None
     rows, coef_rows = [], []
@@ -213,7 +244,7 @@ def rq4(gens, questions=None):
         g_model = gens[gens["model"] == model]
         en = g_model[g_model["cond"] == "en/none/none"].groupby("qid").agg(
             en_acc=("correct", "mean"), en_steps=("n_steps", "mean"))
-        for cond in ("zh/none/none", "zh/en/none"):
+        for cond in conds:
             g = g_model[g_model["cond"] == cond]
             if g.empty:
                 continue
@@ -430,7 +461,8 @@ def main():
     pd.set_option("display.width", 220)
     pd.set_option("display.max_columns", None)
     for name in ("overview", "rq3_by_role", "rq3_by_key_step", "rq3_acc_by_off",
-                 "rq4_prediction", "rq5_counterfactual"):
+                 "rq3_acc_within_question", "rq4_prediction", "rq4_coefficients",
+                 "rq5_counterfactual"):
         print(f"\n== {name}")
         print(tables[name].round(3).to_string(index=False))
     print(f"\nwrote tables and figures to {args.out}")
