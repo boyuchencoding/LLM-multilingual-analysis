@@ -376,7 +376,8 @@ def rq5(gens, seed=0):
                 continue
             alt = alt_g.groupby("qid").agg(acc=("correct", "mean"),
                                           chars=("n_chars", "mean"))
-            j = base.join(alt, lsuffix="_base", rsuffix="_alt", how="inner")
+            j = base.merge(alt, left_index=True, right_index=True, how="inner",
+                           suffixes=("_base", "_alt"))
             d = j["acc_alt"] - j["acc_base"]
             delta, lo, hi, p = _paired(d, rng)
             sw = j[j["switched"]]
