@@ -56,6 +56,16 @@ def expected_lang(lang, mode, prefill):
 
 # ---------------------------------------------------------------- loading
 
+def record_key(rec):
+    """(model short name, condition name) of a generation record."""
+    prefill = rec.get("prefill") or "none"
+    cond = cond_name((rec["lang"], rec["mode"], prefill))
+    instr_pos = rec.get("instr_pos") or "after"
+    if instr_pos != "after":  # instruction-position experiment
+        cond += f"+{instr_pos}"
+    return rec["model"].split("/")[-1], cond
+
+
 def parse_record(rec):
     """Return (generation row, list of step rows) for one generation."""
     trace, final = split_think(rec["output"])
@@ -64,11 +74,7 @@ def parse_record(rec):
     prefill = rec.get("prefill") or "none"
     exp = expected_lang(rec["lang"], rec["mode"], prefill)
     other = OTHER[exp]
-    model = rec["model"].split("/")[-1]
-    cond = cond_name((rec["lang"], rec["mode"], prefill))
-    instr_pos = rec.get("instr_pos") or "after"
-    if instr_pos != "after":  # instruction-position experiment
-        cond += f"+{instr_pos}"
+    model, cond = record_key(rec)
     n = len(steps)
     han = latin = 0
     step_rows = []
@@ -108,6 +114,7 @@ def parse_record(rec):
         "gold": rec["gold"], "pred": pred, "correct": is_correct(pred, rec["gold"]),
         "expected": exp, "n_steps": n, "n_chars": len(trace),
         "off_share": off_units / total if total else np.nan,
+        "zh_share": han / total if total else np.nan,
         "has_off": first_off is not None,
         "has_mixed": any(r["mixed"] for r in step_rows),
         "first_off_rel": (first_off + 0.5) / n if first_off is not None else np.nan,
@@ -134,7 +141,22 @@ def load(results_dir):
                     g, s = parse_record(json.loads(line))
                     gens.append(g)
                     steps.extend(s)
-    return pd.DataFrame(gens), pd.DataFrame(steps)
+    gens = pd.DataFrame(gens)
+    # Token counts from src.count_tokens, if present. Characters are a biased
+    # length measure across languages (Chinese packs more into a character).
+    tok_path = os.path.join(results_dir, "token_counts.csv")
+    keys = ["model", "cond", "qid", "sample"]
+    if os.path.exists(tok_path):
+        tok = pd.read_csv(tok_path)[keys + ["n_tokens"]]
+        gens = gens.merge(tok, on=keys, how="left")
+    else:
+        gens["n_tokens"] = np.nan
+    return gens, pd.DataFrame(steps)
+
+
+def length_col(gens):
+    """Length measure to use: tokens when every generation has a count."""
+    return "n_tokens" if gens["n_tokens"].notna().all() else "n_chars"
 
 
 def models_in(df):
@@ -285,19 +307,99 @@ def instr_position(gens, base="zh/en/none"):
         g = g[g["cond"].isin([base, base + "+both", base + "+system"])]
         if g["cond"].nunique() < 2 or base not in set(g["cond"]):
             continue
-        edges = np.quantile(g.loc[g["cond"] == base, "n_chars"], [1 / 3, 2 / 3])
+        L = length_col(gens)
+        edges = np.quantile(g.loc[g["cond"] == base, L], [1 / 3, 2 / 3])
         g = g.assign(length=np.select(
-            [g["n_chars"] <= edges[0], g["n_chars"] <= edges[1]],
+            [g[L] <= edges[0], g[L] <= edges[1]],
             ["short", "medium"], "long"))
         for cond, gc in g.groupby("cond"):
             row = {"model": model, "cond": cond, "n": len(gc),
                    "acc": gc["correct"].mean(), "off_share": gc["off_share"].mean(),
                    "frac_has_off": gc["has_off"].mean(),
-                   "mean_chars": gc["n_chars"].mean()}
+                   "mean_len": gc[L].mean(), "length_unit": L}
             for b in ("short", "medium", "long"):
                 gb = gc[gc["length"] == b]
                 row[f"frac_has_off_{b}"] = gb["has_off"].mean() if len(gb) else np.nan
                 row[f"n_{b}"] = len(gb)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+HAZARD_CONDS = ("zh/en/none", "zh/en/none+both", "zh/en/none+system", "en/zh/none")
+
+
+def _ols_cluster(X, y, groups):
+    """OLS with cluster-robust (CR1) standard errors. Returns (beta, se)."""
+    XtX_inv = np.linalg.pinv(X.T @ X)
+    beta = XtX_inv @ X.T @ y
+    u = y - X @ beta
+    scores = pd.DataFrame(X * u[:, None]).groupby(np.asarray(groups)).sum().values
+    meat = scores.T @ scores
+    n, k = X.shape
+    G = scores.shape[0]
+    c = G / max(G - 1, 1) * (n - 1) / max(n - k, 1)
+    V = c * XtX_inv @ meat @ XtX_inv
+    return beta, np.sqrt(np.clip(np.diag(V), 0, None))
+
+
+def hazard(gens, steps, conds=HAZARD_CONDS, min_events=20):
+    """Discrete-time hazard of the FIRST off-language step, for traces that
+    start in the expected language (traces that are off-language from their
+    first step made a choice at the start, not a switch, and are excluded).
+    Each labeled step up to and including the first switch is one row; the
+    outcome is whether that step is the first switch. Using only steps before
+    the switch avoids reverse causation (a switch making the trace longer).
+
+    Linear probability models, standard errors clustered by question:
+      A  y ~ position + restate + difficulty
+      B  y ~ position + restate, with question fixed effects (within-question:
+         compares samples of the same question, so difficulty is held fixed)
+    position = log2(1 + step index): a positive coefficient means the risk of
+    switching rises the further the model has written (dilution / drift).
+    difficulty = 1 - accuracy of the same model on the English question."""
+    from scipy.stats import norm
+    keys = ["model", "cond", "qid", "sample"]
+    rows = []
+    s_all = steps[(steps["label"] != "none") & steps["cond"].isin(conds)]
+    s_all = s_all.merge(gens[keys + ["switch_type"]], on=keys, how="left")
+    s_all = s_all[s_all["switch_type"] != "from_start"]
+    first = s_all[s_all["off"]].groupby(keys)["idx"].min().rename("first_off_idx")
+    s_all = s_all.merge(first, on=keys, how="left")
+    s_all = s_all[s_all["first_off_idx"].isna() | (s_all["idx"] <= s_all["first_off_idx"])]
+    diff = (gens[gens["cond"] == "en/none/none"].groupby(["model", "qid"])["correct"]
+            .mean().rename("en_acc").reset_index())
+    for (model, cond), s in s_all.groupby(["model", "cond"]):
+        s = s.merge(diff, on=["model", "qid"], how="left").dropna(subset=["en_acc"])
+        y = s["off"].astype(float).values
+        n_events = int(y.sum())
+        base = {"model": model, "cond": cond, "n_traces": s.groupby(keys).ngroups,
+                "n_steps": len(s), "n_events": n_events,
+                "mean_hazard": y.mean() if len(y) else np.nan}
+        if n_events < min_events:
+            rows.append({**base, "spec": "-", "note": f"fewer than {min_events} switches"})
+            continue
+        pos = np.log2(1 + s["idx"].values.astype(float))
+        restate = (s["role"] == "restate").astype(float).values
+        difficulty = 1 - s["en_acc"].values
+        groups = s["qid"].values
+        specs = {
+            "A_difficulty": (np.column_stack([np.ones(len(s)), pos, restate, difficulty]),
+                             y, ["const", "position", "restate", "difficulty"]),
+        }
+        # Within-question: demean outcome and regressors by question.
+        dm = pd.DataFrame({"y": y, "pos": pos, "restate": restate, "q": groups})
+        dm = dm[["y", "pos", "restate"]] - dm.groupby("q")[["y", "pos", "restate"]].transform("mean")
+        specs["B_question_FE"] = (dm[["pos", "restate"]].values, dm["y"].values,
+                                  ["position", "restate"])
+        for spec, (X, yy, names) in specs.items():
+            beta, se = _ols_cluster(X, yy, groups)
+            row = {**base, "spec": spec, "note": ""}
+            for nm, b, e in zip(names, beta, se):
+                if nm == "const":
+                    continue
+                row[f"b_{nm}"] = b
+                row[f"se_{nm}"] = e
+                row[f"p_{nm}"] = 2 * norm.sf(abs(b / e)) if e > 0 else np.nan
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -363,11 +465,12 @@ def rq5(gens, seed=0):
     rng = np.random.default_rng(seed)
     rows = []
     base_name = cond_name(BASE)
+    L = length_col(gens)
     for model in models_in(gens):
         g = gens[gens["model"] == model]
         base = g[g["cond"] == base_name].groupby("qid").agg(
             acc=("correct", "mean"), switched=("has_off", "max"),
-            chars=("n_chars", "mean"))
+            len=(L, "mean"), zh=("zh_share", "mean"))
         if base.empty:
             continue
         for name, c in COMPARISONS:
@@ -375,7 +478,7 @@ def rq5(gens, seed=0):
             if alt_g.empty:
                 continue
             alt = alt_g.groupby("qid").agg(acc=("correct", "mean"),
-                                          chars=("n_chars", "mean"))
+                                          len=(L, "mean"), zh=("zh_share", "mean"))
             j = base.merge(alt, left_index=True, right_index=True, how="inner",
                            suffixes=("_base", "_alt"))
             d = j["acc_alt"] - j["acc_base"]
@@ -388,7 +491,11 @@ def rq5(gens, seed=0):
                 "delta_lo": lo, "delta_hi": hi, "wilcoxon_p": p,
                 # Compliance: how much of the forced trace is still off-language.
                 "alt_off_share": alt_g["off_share"].mean(),
-                "chars_base": j["chars_base"].mean(), "chars_alt": j["chars_alt"].mean(),
+                "len_base": j["len_base"].mean(), "len_alt": j["len_alt"].mean(),
+                "length_unit": L,
+                # Did forcing change the reasoning language itself? Then a length
+                # change partly reflects the language, not how much was written.
+                "lang_changed": abs(j["zh_alt"].mean() - j["zh_base"].mean()) > 0.5,
                 "n_switched_questions": len(sw),
                 "delta_on_switched": (sw["acc_alt"] - sw["acc_base"]).mean()
                 if len(sw) else np.nan,
@@ -405,17 +512,26 @@ def length_vs_accuracy(cf):
     from scipy.stats import binomtest, spearmanr
     if cf.empty:
         return pd.DataFrame()
-    d = cf.assign(log2_len_ratio=np.log2(cf["chars_alt"] / cf["chars_base"]))
-    nz = d[(d["delta"] != 0) & (d["log2_len_ratio"] != 0)]
-    agree = int((np.sign(nz["delta"]) == np.sign(nz["log2_len_ratio"])).sum())
-    n = len(nz)
-    rho = spearmanr(d["log2_len_ratio"], d["delta"]) if len(d) > 2 else None
-    return pd.DataFrame([{
-        "n_conditions": n, "n_same_sign": agree,
-        "sign_test_p": binomtest(agree, n, 0.5).pvalue if n else np.nan,
-        "spearman_rho": rho.statistic if rho is not None else np.nan,
-        "spearman_p": rho.pvalue if rho is not None else np.nan,
-    }])
+    d_all = cf.assign(log2_len_ratio=np.log2(cf["len_alt"] / cf["len_base"]))
+    subsets = [("all", d_all)]
+    if "lang_changed" in d_all:
+        # Robustness: drop conditions where the reasoning language changed.
+        subsets.append(("same_language", d_all[~d_all["lang_changed"].astype(bool)]))
+    rows = []
+    for name, d in subsets:
+        nz = d[(d["delta"] != 0) & (d["log2_len_ratio"] != 0)]
+        agree = int((np.sign(nz["delta"]) == np.sign(nz["log2_len_ratio"])).sum())
+        n = len(nz)
+        ok = len(d) > 2 and d["log2_len_ratio"].nunique() > 1 and d["delta"].nunique() > 1
+        rho = spearmanr(d["log2_len_ratio"], d["delta"]) if ok else None
+        rows.append({
+            "subset": name, "length_unit": cf["length_unit"].iloc[0]
+            if "length_unit" in cf else "", "n_conditions": n, "n_same_sign": agree,
+            "sign_test_p": binomtest(agree, n, 0.5).pvalue if n else np.nan,
+            "spearman_rho": rho.statistic if rho is not None else np.nan,
+            "spearman_p": rho.pvalue if rho is not None else np.nan,
+        })
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------- figures
@@ -522,24 +638,33 @@ MARKERS = {"instruct zh": "o", "prefill zh": "s", "instruct en": "^"}
 def fig_length_vs_accuracy(cf, stats, path):
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
-    fig, ax = plt.subplots(figsize=(7.0, 4.4), dpi=200)
+    fig, ax = plt.subplots(figsize=(7.0, 4.8), dpi=200)
     ax.axhline(0, color=AXIS, linewidth=1)
     ax.axvline(0, color=AXIS, linewidth=1)
     if not cf.empty:
-        x = np.log2(cf["chars_alt"] / cf["chars_base"])
+        x = np.log2(cf["len_alt"] / cf["len_base"])
         for (_, r), xi in zip(cf.iterrows(), x):
+            changed = bool(r.get("lang_changed", False))
+            # Hollow marker: the forced condition changed the reasoning language,
+            # so its length change is not comparable (excluded from the title test).
             ax.errorbar(xi, r["delta"],
                         yerr=[[r["delta"] - r["delta_lo"]], [r["delta_hi"] - r["delta"]]],
                         fmt=MARKERS.get(r["comparison"], "o"), color=color_of(r["model"]),
                         markersize=7, elinewidth=1.2, capsize=0,
-                        markeredgecolor="white", markeredgewidth=1)
-    ax.set_xlabel("Reasoning length vs. no instruction (log2 ratio)", color=INK2, fontsize=9)
+                        markerfacecolor="white" if changed else color_of(r["model"]),
+                        markeredgecolor=color_of(r["model"]) if changed else "white",
+                        markeredgewidth=1.5 if changed else 1)
+    unit = cf["length_unit"].iloc[0].replace("n_", "") if "length_unit" in cf else "length"
+    ax.set_xlabel(f"Reasoning length ({unit}) vs. no instruction, log2 ratio",
+                  color=INK2, fontsize=9)
     ax.set_ylabel("Accuracy change vs. no instruction", color=INK2, fontsize=9)
     title = "Accuracy follows reasoning length"
-    if not stats.empty and stats.iloc[0]["n_conditions"]:
-        s = stats.iloc[0]
-        title += (f": same sign in {int(s['n_same_sign'])}/{int(s['n_conditions'])} "
-                  f"conditions (sign test p = {s['sign_test_p']:.3g})")
+    if not stats.empty:
+        sub = stats[stats["subset"] == "same_language"] if "subset" in stats else stats
+        s = (sub if len(sub) else stats).iloc[0]
+        if s["n_conditions"]:
+            title += (f"\nsame sign in {int(s['n_same_sign'])}/{int(s['n_conditions'])}"
+                      f" same-language conditions (sign test p = {s['sign_test_p']:.2g})")
     ax.set_title(title, color=INK, fontsize=10, loc="left")
     _style(ax)
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
@@ -548,6 +673,9 @@ def fig_length_vs_accuracy(cf, stats, path):
                       label=m) for m in models]
     handles += [Line2D([], [], color=INK2, marker=mk, linestyle="", markersize=7,
                        label=name) for name, mk in MARKERS.items()]
+    if not cf.empty and cf.get("lang_changed", pd.Series(dtype=bool)).astype(bool).any():
+        handles.append(Line2D([], [], color=INK2, marker="o", linestyle="", markersize=7,
+                              markerfacecolor="white", label="language changed"))
     if handles:
         leg = fig.legend(handles=handles, frameon=False, fontsize=8.5,
                          loc="lower center", ncol=4)
@@ -573,6 +701,7 @@ def run(results_dir, out_dir, questions=None):
     tables.update(rq5(gens))
     tables["rq5_length_vs_accuracy"] = length_vs_accuracy(tables["rq5_counterfactual"])
     tables["instr_position"] = instr_position(gens)
+    tables["rq3_hazard"] = hazard(gens, steps)
     for name, df in tables.items():
         df.to_csv(os.path.join(out_dir, f"{name}.csv"), index=False)
     off = (gens.groupby(["model", "cond"])
@@ -608,7 +737,8 @@ def main():
     for name in ("overview", "rq3_by_role", "rq3_by_key_step", "rq3_acc_by_off",
                  "rq3_acc_within_question", "rq3_switch_types",
                  "rq3_first_off_position", "rq4_prediction", "rq4_coefficients",
-                 "rq5_counterfactual", "rq5_length_vs_accuracy", "instr_position"):
+                 "rq5_counterfactual", "rq5_length_vs_accuracy", "instr_position",
+                 "rq3_hazard"):
         print(f"\n== {name}")
         print(tables[name].round(3).to_string(index=False))
     print(f"\nwrote tables and figures to {args.out}")

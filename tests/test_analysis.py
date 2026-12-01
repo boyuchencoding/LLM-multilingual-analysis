@@ -200,14 +200,19 @@ def test_instr_position_conditions_are_separate(tmp_path):
 def test_length_vs_accuracy_sign_test():
     from src.analyze import length_vs_accuracy
     cf = pd.DataFrame({
-        "delta":      [0.02, -0.03, 0.01, -0.01, 0.0],
-        "chars_base": [100.0, 100.0, 100.0, 100.0, 100.0],
-        "chars_alt":  [150.0, 50.0, 120.0, 130.0, 200.0],
+        "delta":    [0.02, -0.03, 0.01, -0.01, 0.0],
+        "len_base": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "len_alt":  [150.0, 50.0, 120.0, 130.0, 200.0],
+        "lang_changed": [False, False, False, True, False],
+        "length_unit": ["n_tokens"] * 5,
     })
-    s = length_vs_accuracy(cf).iloc[0]
+    t = length_vs_accuracy(cf).set_index("subset")
     # The zero-delta row is dropped; 3 of the remaining 4 agree in sign.
-    assert s["n_conditions"] == 4 and s["n_same_sign"] == 3
-    assert 0 < s["sign_test_p"] <= 1
+    assert t.loc["all", "n_conditions"] == 4 and t.loc["all", "n_same_sign"] == 3
+    assert 0 < t.loc["all", "sign_test_p"] <= 1
+    # Dropping the language-changed row leaves 3 agreeing conditions.
+    assert t.loc["same_language", "n_conditions"] == 3
+    assert t.loc["same_language", "n_same_sign"] == 3
 
 
 def test_switch_types_and_final_language():
@@ -226,3 +231,73 @@ def test_switch_types_and_final_language():
     t = switch_types(gens).iloc[0]
     assert abs(t["frac_from_start"] - 1 / 3) < 1e-9 and abs(t["frac_mid_trace"] - 1 / 3) < 1e-9
     assert t["frac_final_off_given_from_start"] == 0.0
+
+
+def _hazard_data(slope, seed=0, n_q=80, n_s=5, n_steps=16):
+    """Synthetic steps where the per-step risk of the first switch rises with
+    position by `slope` (per doubling of the step index). Question difficulty
+    also raises the risk, so only the within-question spec isolates position."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    gens, steps = [], []
+    for q in range(n_q):
+        hard = q % 2 == 0
+        for s in range(n_s):
+            first = None
+            for i in range(n_steps):
+                p = 0.01 + (0.03 if hard else 0.0) + slope * np.log2(1 + i)
+                if first is None and rng.random() < p:
+                    first = i
+            for i in range(n_steps):
+                off = first is not None and i >= first
+                steps.append({"model": "m", "cond": "zh/en/none", "qid": q, "sample": s,
+                              "idx": i, "label": "zh" if off else "en",
+                              "role": "restate" if i < 2 else "compute", "off": off})
+            gens.append({"model": "m", "cond": "zh/en/none", "qid": q, "sample": s,
+                         "switch_type": "none" if first is None else
+                         ("from_start" if first == 0 else "mid_trace"),
+                         "correct": True})
+            gens.append({"model": "m", "cond": "en/none/none", "qid": q, "sample": s,
+                         "switch_type": "none", "correct": not hard or s < 2})
+    return pd.DataFrame(gens), pd.DataFrame(steps)
+
+
+def test_hazard_recovers_position_effect_within_question():
+    from src.analyze import hazard
+    gens, steps = _hazard_data(slope=0.02)
+    h = hazard(gens, steps, conds=("zh/en/none",)).set_index("spec")
+    assert h.loc["B_question_FE", "b_position"] > 0
+    assert h.loc["B_question_FE", "p_position"] < 0.01
+    # Harder questions (lower English accuracy) switch more.
+    assert h.loc["A_difficulty", "b_difficulty"] > 0
+    # Traces that are off-language from the first step are not switches.
+    assert (h["n_traces"] < 80 * 5).all()
+
+
+def test_hazard_no_position_effect_when_flat():
+    from src.analyze import hazard
+    gens, steps = _hazard_data(slope=0.0, seed=1)
+    h = hazard(gens, steps, conds=("zh/en/none",)).set_index("spec")
+    assert h.loc["B_question_FE", "p_position"] > 0.01 or \
+        abs(h.loc["B_question_FE", "b_position"]) < 0.005
+
+
+def test_count_tokens_and_load_merge(tmp_path, monkeypatch):
+    import sys
+    import types
+    from src import count_tokens
+    from src.analyze import length_col, load
+    res = tmp_path / "res"
+    res.mkdir()
+    _write_synthetic(str(res), n_q=4, n_s=1)
+
+    class FakeTok:
+        def __call__(self, texts, add_special_tokens=False):
+            return {"input_ids": [t.split() for t in texts]}
+    fake = types.ModuleType("transformers")
+    fake.AutoTokenizer = types.SimpleNamespace(from_pretrained=lambda _id: FakeTok())
+    monkeypatch.setitem(sys.modules, "transformers", fake)
+    monkeypatch.setattr(sys, "argv", ["count_tokens", str(res)])
+    count_tokens.main()
+    gens, _ = load(str(res))
+    assert gens["n_tokens"].notna().all() and length_col(gens) == "n_tokens"
