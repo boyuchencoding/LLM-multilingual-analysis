@@ -89,6 +89,19 @@ def parse_record(rec):
     total = han + latin
     off_units = latin if exp == "zh" else han
     pred = extract_answer(final)
+    # How the trace leaves the expected language: from its first labeled step
+    # (the language was chosen at the start) or only later (a mid-trace switch).
+    labeled = [r["label"] for r in step_rows if r["label"] != "none"]
+    if first_off is None:
+        switch_type = "none"
+    elif labeled and labeled[0] == other:
+        switch_type = "from_start"
+    else:
+        switch_type = "mid_trace"
+    # Reasoning models: language of the answer after </think>, to see whether
+    # the instruction was applied to the answer but not to the thinking.
+    has_think = "</think>" in rec["output"]
+    final_label = label_from_counts(*count_units(final)) if has_think else None
     gen = {
         "model": model, "lang": rec["lang"], "mode": rec["mode"], "prefill": prefill,
         "cond": cond, "qid": rec["qid"], "sample": rec["sample"],
@@ -99,6 +112,9 @@ def parse_record(rec):
         "has_mixed": any(r["mixed"] for r in step_rows),
         "first_off_rel": (first_off + 0.5) / n if first_off is not None else np.nan,
         "has_key": key_idx is not None,
+        "switch_type": switch_type,
+        "final_label": final_label,
+        "final_off": (final_label == other) if has_think else np.nan,
     }
     for r in step_rows:
         r["correct"] = gen["correct"]
@@ -150,7 +166,34 @@ def rq3(gens, steps):
     return {"rq3_by_role": by_role, "rq3_by_key_step": by_key,
             "rq3_by_position": by_pos, "rq3_acc_by_off": acc,
             "rq3_acc_within_question": within_question(gens),
+            "rq3_switch_types": switch_types(gens),
             "rq3_first_off_position": first}
+
+
+def switch_types(gens):
+    """Per model x condition: how traces leave the expected language.
+    from_start: the first labeled step is already off-language (the language
+    was chosen at the start, not switched into). mid_trace: starts in the
+    expected language and switches later. For reasoning models, final_off is
+    the share of answers (after </think>) that are off-language, overall and
+    among from_start traces (e.g. thinks in Chinese but answers in English)."""
+    rows = []
+    for (model, cond), g in gens.groupby(["model", "cond"]):
+        fs = g[g["switch_type"] == "from_start"]
+        mt = g[g["switch_type"] == "mid_trace"]
+        thinking = g["final_off"].notna().any()
+        rows.append({
+            "model": model, "cond": cond, "n": len(g),
+            "frac_off_any": g["has_off"].mean(),
+            "frac_from_start": len(fs) / len(g),
+            "frac_mid_trace": len(mt) / len(g),
+            "off_share_in_from_start": fs["off_share"].mean() if len(fs) else np.nan,
+            "median_first_off_rel_mid": mt["first_off_rel"].median() if len(mt) else np.nan,
+            "frac_final_off": g["final_off"].astype(float).mean() if thinking else np.nan,
+            "frac_final_off_given_from_start":
+                fs["final_off"].astype(float).mean() if thinking and len(fs) else np.nan,
+        })
+    return pd.DataFrame(rows)
 
 
 def within_question(gens, seed=0, min_questions=5):
@@ -562,7 +605,8 @@ def main():
     pd.set_option("display.width", 220)
     pd.set_option("display.max_columns", None)
     for name in ("overview", "rq3_by_role", "rq3_by_key_step", "rq3_acc_by_off",
-                 "rq3_acc_within_question", "rq4_prediction", "rq4_coefficients",
+                 "rq3_acc_within_question", "rq3_switch_types",
+                 "rq3_first_off_position", "rq4_prediction", "rq4_coefficients",
                  "rq5_counterfactual", "rq5_length_vs_accuracy", "instr_position"):
         print(f"\n== {name}")
         print(tables[name].round(3).to_string(index=False))

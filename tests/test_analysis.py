@@ -208,3 +208,21 @@ def test_length_vs_accuracy_sign_test():
     # The zero-delta row is dropped; 3 of the remaining 4 agree in sign.
     assert s["n_conditions"] == 4 and s["n_same_sign"] == 3
     assert 0 < s["sign_test_p"] <= 1
+
+
+def test_switch_types_and_final_language():
+    from src.analyze import parse_record, switch_types
+    base = {"qid": 0, "lang": "zh", "model": "org/m", "mode": "en", "prefill": None,
+            "sample": 0, "gold": 18.0}
+    # Thinks in Chinese from the first step, answers in English.
+    from_start = dict(base, output="<think>\n" + "\n".join([ZH_PLAN, ZH_COMPUTE, ZH_KEY])
+                      + "\n</think>\nShe earns 18 dollars every day. Answer: 18")
+    # Starts in English, switches to Chinese at the last step.
+    mid = dict(base, sample=1, output=_trace("en", slip_last=True, think=True))
+    ok = dict(base, sample=2, output=_trace("en", think=True))
+    gens = pd.DataFrame([parse_record(r)[0] for r in (from_start, mid, ok)])
+    assert list(gens["switch_type"]) == ["from_start", "mid_trace", "none"]
+    assert gens.loc[0, "final_label"] == "en" and not gens.loc[0, "final_off"]
+    t = switch_types(gens).iloc[0]
+    assert abs(t["frac_from_start"] - 1 / 3) < 1e-9 and abs(t["frac_mid_trace"] - 1 / 3) < 1e-9
+    assert t["frac_final_off_given_from_start"] == 0.0
