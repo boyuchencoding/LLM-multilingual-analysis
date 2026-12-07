@@ -400,6 +400,10 @@ def hazard(gens, steps, conds=HAZARD_CONDS, min_events=20):
                 row[f"b_{nm}"] = b
                 row[f"se_{nm}"] = e
                 row[f"p_{nm}"] = 2 * norm.sf(abs(b / e)) if e > 0 else np.nan
+            # Effects relative to the mean per-step hazard, e.g. rel_position =
+            # 0.3 means one doubling of the step index raises the risk by ~30%.
+            for nm in ("position", "restate"):
+                row[f"rel_{nm}"] = row[f"b_{nm}"] / base["mean_hazard"]
             rows.append(row)
     return pd.DataFrame(rows)
 
