@@ -301,3 +301,26 @@ def test_count_tokens_and_load_merge(tmp_path, monkeypatch):
     count_tokens.main()
     gens, _ = load(str(res))
     assert gens["n_tokens"].notna().all() and length_col(gens) == "n_tokens"
+
+
+def test_validate_langid_export_is_blind_and_score_works(tmp_path):
+    from src.validate_langid import export, score
+    res = tmp_path / "res"
+    res.mkdir()
+    _write_synthetic(str(res), n_q=10, n_s=1)
+    out = tmp_path / "val"
+    export(str(res), str(out))
+    sample = pd.read_csv(out / "langid_sample.csv", encoding="utf-8-sig")
+    key = pd.read_csv(out / "langid_key.csv")
+    assert list(sample.columns) == ["step_id", "text", "human_label"]
+    assert "auto_label" not in sample.columns and len(sample) == len(key) > 0
+    # Human agrees on all but one step; one step left blank is skipped.
+    labels = key.set_index("step_id")["auto_label"].to_dict()
+    sample["human_label"] = [labels[i][0] for i in sample["step_id"]]  # z / e shortcuts
+    flip = sample.index[0]
+    sample.loc[flip, "human_label"] = "mixed"
+    sample.loc[sample.index[1], "human_label"] = ""
+    sample.to_csv(out / "langid_sample.csv", index=False, encoding="utf-8-sig")
+    r = score(str(out))
+    assert r["n"] == len(sample) - 1
+    assert abs(r["agreement"] - (r["n"] - 1) / r["n"]) < 1e-9
