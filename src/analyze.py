@@ -594,8 +594,8 @@ def fig_off_share(gens, path):
 
 def fig_position(by_pos, path):
     import matplotlib.pyplot as plt
-    panels = [("zh/none/none", "No instruction: switches to English"),
-              ("zh/en/none", "Told to reason in English: slips into Chinese")]
+    panels = [("zh/en/none", "Chinese question, asked to reason in English"),
+              ("en/zh/none", "English question, asked to reason in Chinese")]
     fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.4), dpi=200, sharey=True)
     for ax, (cond, title) in zip(axes, panels):
         d = by_pos[by_pos["cond"] == cond]

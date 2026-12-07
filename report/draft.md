@@ -1,6 +1,82 @@
-# Draft: Sections 3 and 4
+# Held by the Question: Reasoning-Language Consistency of LLMs on Chinese Math Problems
 
----
+Boyu Chen, DS-GA 1011
+
+## Abstract
+
+When a language model solves a math problem posed in Chinese, does it reason in Chinese,
+switch to English, or mix the two, and does the language of its reasoning matter for the
+answer? We study four open 7-8B models, two instruction-tuned and two reasoning models,
+on the Chinese and English versions of MGSM, with and without instructions about the
+reasoning language and with a forced Chinese opening. Without instructions, no model
+switches to English: the question language sets the reasoning language. Asked to reason
+in English on Chinese questions, two of the four models keep reasoning in Chinese in
+almost every trace, although they follow the opposite request. Where departures from the
+instructed language occur, they happen early and while restating the problem, and their
+risk grows with the length of the reasoning rather than with problem difficulty;
+repeating the instruction does not reduce them. Forcing the reasoning language changes
+accuracy mainly through how much the model writes: across conditions, accuracy moves
+with reasoning length (10 of 10 same-language conditions). For these models, the
+language of reasoning is held by the question and has little effect of its own on
+correctness.
+
+## 1 Introduction
+
+Multilingual evaluations of chain-of-thought reasoning usually report final-answer
+accuracy. Accuracy does not reveal the language of the reasoning itself, which matters to
+a reader: a user who reads only Chinese cannot check reasoning that silently moves into
+English. Prior work suggests reasons to expect such moves. Multilingual models appear to
+process text through English-like internal representations (Wendler et al., 2024; Schut
+et al., 2025), English reasoning is often competitive with reasoning in the question's
+language (Shi et al., 2022), and long reasoning traces of recent models are known to mix
+languages (DeepSeek-AI, 2025).
+
+We ask four questions about Chinese math word problems. (1) Which language do models
+reason in, and can instructions steer it? (2) When the reasoning departs from the
+expected language, where in the trace does it happen, and is it tied to the hardest step
+of the solution? (3) Can a departure be predicted from the question before generation?
+(4) If the reasoning language is forced, does accuracy change?
+
+We evaluate Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, Qwen3-8B and
+DeepSeek-R1-Distill-Qwen-7B on the 250 problems of MGSM in Chinese, with the English
+version as a control, under no instruction, an instruction to reason in Chinese or in
+English, a forced Chinese opening, and repeated instructions. We label the language of
+every reasoning step and analyze 42,500 generations. Our findings:
+
+- **No spontaneous switch.** Without an instruction, every model reasons in Chinese on
+  Chinese questions.
+- **The question holds, asymmetrically.** Told to reason in English on Chinese questions,
+  Llama-3.1 and R1-Distill keep reasoning in Chinese in 98-99% of traces, while
+  Llama-3.1 follows the opposite request almost always. Reasoning models' thinking is
+  harder to steer than their answers.
+- **Departures are drift, not decisive steps.** Departures happen early, most often while
+  restating the problem, not at the key computation. Within a question, their risk grows
+  with the length of the reasoning; difficulty adds nothing once length is controlled,
+  and repeating the instruction does not reduce them.
+- **Length, not language, moves accuracy.** Forcing Chinese lowers accuracy for three
+  models, but it does so by shortening the reasoning; across all conditions, accuracy
+  changes follow reasoning-length changes.
+
+## 2 Related Work
+
+*Multilingual chain-of-thought.* Shi et al. (2022) introduced MGSM and showed that
+reasoning in English is often competitive with or better than reasoning in the question's
+language. Barua et al. (2025) study long chains of thought across languages with Qwen2.5
+and Qwen3, comparing reasoning in the native language and in English mainly by accuracy.
+
+*Language consistency of reasoning.* Learn Globally, Speak Locally (2025) defines
+language accuracy and joint accuracy on MGSM and proposes training to keep reasoning in
+the question's language. The DeepSeek-R1 report observes language mixing in reasoning
+traces and adds a language-consistency reward during training (DeepSeek-AI, 2025).
+
+*Internal language of multilingual models.* Wendler et al. (2024) and Schut et al.
+(2025) find that intermediate representations of multilingual models lean toward
+English, motivating the question of whether this surfaces in the generated reasoning.
+
+Our study is behavioral and focuses on Chinese. It compares instruction-tuned and
+reasoning models side by side, labels language at the level of individual reasoning
+steps, and uses interventions (instructions, prefilling and instruction placement) to
+test how the reasoning language responds and whether it affects accuracy.
 
 ## 3 Experimental Setup
 
@@ -249,3 +325,46 @@ to 16.8%), but most of these return to Chinese early (median at 18% of the trace
 Accuracy is unchanged in all cases (within 1.6 points). Together with Section 4.2, this
 indicates that the drift back to the question language grows with the length of the
 reasoning but is not corrected by making the instruction more prominent.
+
+## 5 Discussion
+
+*The question language is a strong default.* On Chinese questions, none of the four
+models moves its reasoning into English on its own, including the two reasoning models
+and the mostly-English Llama-3.1. Whatever role English-like internal representations
+play, it does not surface as English text in the reasoning of these models on this task.
+
+*Instructions about the reasoning language are weak and asymmetric.* The same model can
+follow a request to reason in Chinese on an English question yet ignore a request to
+reason in English on a Chinese question. The question text pulls harder than the
+instruction, and for reasoning models the pull is strongest in the thinking: R1-Distill
+answers in English on request far more often than it thinks in English.
+
+*Departures look like drift toward the question.* When a trace leaves the instructed
+language, it does so early, most often while restating the problem, and the risk grows as
+the model keeps writing. Repeating the instruction, before the question or as a system
+prompt, does not counter this, and for Qwen3 even increases it. Re-reading the question
+seems to pull the model back into the question's language, and longer reasoning offers
+more occasions for this.
+
+*Language matters less than length.* Departures do not reduce accuracy within a question,
+and interventions on the reasoning language change accuracy in the direction of the
+change in reasoning length. For a user who wants reasoning they can read, the practical
+message is reassuring: on Chinese questions these models reason in Chinese by default,
+and asking them to reason in English brings no reliable accuracy gain beyond what longer
+reasoning gives. For evaluation, comparisons of reasoning languages should check whether
+an intervention also changes how much the model writes.
+
+## 6 Limitations
+
+- **One dataset.** MGSM is translated from English and at grade-school level. Harder or
+  Chinese-native problems may produce longer reasoning and different language behavior.
+- **Small models.** All models have 7-8B parameters; larger models may follow language
+  instructions differently.
+- **Rule-based labels.** Language and step roles come from rules. The language labels
+  were validated on 100 steps; the role labels were not, and the key step (the first
+  step computing the gold answer) is a coarse stand-in for the most important step.
+- **Observational analyses.** The hazard model and the length-accuracy relation are
+  correlational. Comparisons within questions control for difficulty but do not
+  randomize reasoning length.
+- **Prompt wording.** We use one wording per instruction; other phrasings, or
+  instructions written in the target language, may be followed differently.
