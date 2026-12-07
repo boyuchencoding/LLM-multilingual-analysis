@@ -1,8 +1,5 @@
 # Draft: Sections 3 and 4
 
-Numbers marked [TODO] come from `results/analysis/rq3_hazard.csv` (columns `rel_position`,
-`rel_restate`) after rerunning `python -m src.analyze results`.
-
 ---
 
 ## 3 Experimental Setup
@@ -158,11 +155,13 @@ question and therefore holds difficulty fixed; a second model replaces the fixed
 with difficulty, measured as one minus the model's accuracy on the English version of
 the question. Position is log2 of one plus the step index.
 
-Within a question, the risk of switching grows with position for both Qwen3 (a doubling
-of the step index raises the per-step risk by [TODO]%, p < 0.001) and Llama-3.1
-([TODO]%, p < 0.001). Restatement steps carry [TODO] times (Qwen3) and [TODO] times
-(Llama-3.1) the average risk (both p < 0.001). Once position and role are controlled,
-difficulty does not predict switching (Qwen3 p = 0.65; Llama-3.1 p = 0.18). R1-Distill
+Within a question, the risk of switching grows with position. A doubling of the step
+index raises the per-step risk by an amount equal to 34% of the average per-step risk for
+Qwen3 and 48% for Llama-3.1 (both p < 0.001). Restatement steps add a risk of 3.0 times
+the average for Qwen3 and 1.4 times for Llama-3.1 (both p < 0.001). Once position and
+role are controlled, difficulty does not predict switching (Qwen3 p = 0.65; Llama-3.1
+p = 0.18). The same pattern holds with the instruction repeated (Section 4.5): position
+and restatement remain significant in every condition with enough switches. R1-Distill
 has too few mid-trace switches for this analysis.
 
 *Switching and accuracy.* Traces that switch are less accurate overall, but this reflects
