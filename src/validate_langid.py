@@ -80,7 +80,8 @@ def export(results_dir, out_dir, seed=0):
 
 def score(out_dir):
     from sklearn.metrics import cohen_kappa_score
-    sample = pd.read_csv(os.path.join(out_dir, "langid_sample.csv"), encoding="utf-8-sig")
+    sample = pd.read_csv(os.path.join(out_dir, "langid_sample.csv"), encoding="utf-8-sig",
+                         dtype={"human_label": str})
     key = pd.read_csv(os.path.join(out_dir, "langid_key.csv"))
     df = sample.merge(key, on="step_id")
     df["human_label"] = (df["human_label"].fillna("").astype(str).str.strip().str.lower()
@@ -91,7 +92,7 @@ def score(out_dir):
               f"{', '.join(map(str, bad['step_id'].tolist()[:20]))}); they are skipped")
     df = df[df["human_label"].isin(LABELS)]
     if df.empty:
-        raise SystemExit("no labeled steps")
+        raise SystemExit("no labeled steps: is this the labeled file? (human_label is empty)")
     agree = (df["human_label"] == df["auto_label"]).mean()
     kappa = cohen_kappa_score(df["human_label"], df["auto_label"], labels=list(LABELS))
     conf = pd.crosstab(df["auto_label"], df["human_label"], rownames=["automatic"],
