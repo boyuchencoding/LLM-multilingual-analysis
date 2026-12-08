@@ -14,23 +14,20 @@ These rules are deliberately simple; validate them on a hand-labeled sample.
 """
 import re
 
-FINAL = re.compile(r"answer|\u7b54\u6848|\\boxed", re.I)
-# check, verify, double-check, wait, hmm; Chinese: check, verify, confirm,
-# cross-check, wait, "that is not right".
+FINAL = re.compile(r"answer|答案|\\boxed", re.I)
+# Re-checking or revisiting earlier work.
 VERIFY = re.compile(
     r"\b(?:check|verify|double-check|confirm|wait|hmm)\b"
-    r"|\u68c0\u67e5|\u9a8c\u8bc1|\u786e\u8ba4|\u6838\u5bf9|\u7b49\u7b49|\u4e0d\u5bf9",
+    r"|检查|验证|确认|核对|等等|不对",
     re.I,
 )
-# Arithmetic written in words. English: times, plus, minus, divided by,
-# multiplied by. Chinese: multiplied by, times, plus, add, minus, subtract,
-# divided by.
+# Arithmetic written in words.
 OP_WORDS = (r"(?:times|plus|minus|divided\s+by|multiplied\s+by"
-            r"|\u4e58\u4ee5|\u4e58|\u52a0\u4e0a|\u52a0|\u51cf\u53bb|\u51cf|\u9664\u4ee5)")
-# "Equals" in words. English: equals, equal to. Chinese: equals, obtain, is (as).
-EQ_WORDS = r"(?:=|equals?(?:\s+to)?|\u7b49\u4e8e|\u5f97\u5230|\u4e3a)"
+            r"|乘以|乘|加上|加|减去|减|除以)")
+# "Equals", as a symbol or in words.
+EQ_WORDS = r"(?:=|equals?(?:\s+to)?|等于|得到|为)"
 COMPUTE = re.compile(
-    r"\d\s*(?:[-+*/=x\u00d7\u00f7]|\\times|\\div|\\cdot)\s*\\?\$?\d"
+    r"\d\s*(?:[-+*/=x×÷]|\\times|\\div|\\cdot)\s*\\?\$?\d"
     r"|\d\s*" + OP_WORDS + r"\s*\\?\$?\d"
     r"|" + EQ_WORDS + r"\s*\\?\$?-?\d",
     re.I,

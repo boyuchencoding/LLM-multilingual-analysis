@@ -245,7 +245,7 @@ def within_question(gens, seed=0, min_questions=5):
 # ---------------------------------------------------------------- RQ4
 
 NUM = re.compile(r"\d+(?:\.\d+)?")
-SENT_END = re.compile(r"[\u3002\uff01\uff1f.!?]")
+SENT_END = re.compile(r"[。！？.!?]")
 
 
 def question_features(questions):

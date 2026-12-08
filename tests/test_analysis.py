@@ -1,6 +1,6 @@
 """Tests for step roles, currency handling and the analysis pipeline.
 The end-to-end test plants known effects in synthetic data and checks that
-the analysis recovers them. Non-ASCII text uses escapes."""
+the analysis recovers them."""
 import json
 import os
 
@@ -10,12 +10,10 @@ from src.analyze import expected_lang, load, rq4, run, within_question
 from src.langid import count_units
 from src.steps import step_roles
 
-# Chinese steps: "First compute the remaining eggs." / "The remaining eggs are
-# 16 - 3 - 4 = 9." / "So she earns 9 * 2 = 18 dollars a day." / "Answer: 18"
-ZH_PLAN = "\u5148\u8ba1\u7b97\u5269\u4e0b\u7684\u86cb\u3002"
-ZH_COMPUTE = "\u5269\u4e0b\u7684\u86cb\u662f 16 - 3 - 4 = 9 \u9897\u3002"
-ZH_KEY = "\u6240\u4ee5\u6bcf\u5929\u8d5a 9 * 2 = 18 \u7f8e\u5143\u3002"
-ZH_ANS = "\u7b54\u6848\uff1a"
+ZH_PLAN = "先计算剩下的蛋。"
+ZH_COMPUTE = "剩下的蛋是 16 - 3 - 4 = 9 颗。"
+ZH_KEY = "所以每天赚 9 * 2 = 18 美元。"
+ZH_ANS = "答案："
 EN_PLAN = "First we compute the remaining eggs."
 EN_COMPUTE = "The remaining eggs are 16 - 3 - 4 = 9 eggs."
 EN_KEY = "So she earns 9 * 2 = 18 dollars every day."
@@ -144,10 +142,9 @@ def test_pipeline_recovers_planted_effects(tmp_path):
 
 
 def test_word_arithmetic_is_compute_and_key():
-    # R1-style Chinese: "the remaining eggs are 16 minus 3, equals 9" and
-    # "can earn 9 times 2, equals 18 dollars".
-    zh = ["\u5269\u4e0b\u7684\u86cb\u662f16\u51cf\u53bb3\u518d\u51cf\u53bb4\uff0c\u7b49\u4e8e9\u9897\u3002",
-          "\u53ef\u4ee5\u8d5a9\u4e58\u4ee52\uff0c\u7b49\u4e8e18\u7f8e\u5143\u3002"]
+    # Arithmetic written out in words, as R1-Distill tends to do.
+    zh = ["剩下的蛋是16减去3再减去4，等于9颗。",
+          "可以赚9乘以2，等于18美元。"]
     roles, key = step_roles(zh, 18.0)
     assert roles == ["compute", "compute"] and key == 1
     en = ["She has 16 minus 3 minus 4 eggs left.", "She makes 9 times 2 equals 18 dollars."]

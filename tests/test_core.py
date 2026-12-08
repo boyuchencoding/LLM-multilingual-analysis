@@ -1,12 +1,12 @@
-"""Unit tests that need no GPU or network. Non-ASCII text uses escapes."""
+"""Unit tests that need no GPU or network."""
 from src.answer import extract_answer, is_correct, split_think
 from src.eval import score_record, wilson
 from src.langid import label_from_counts, segment, trace_stats
 from src.prompts import build_user_message
 
-ZH_STEP = "\u5148\u8ba1\u7b97\u6bcf\u5929\u7684\u6570\u91cf\uff0c\u7136\u540e\u76f8\u52a0\u3002"
+ZH_STEP = "先计算每天的数量，然后相加。"
 EN_STEP = "Then we add the two amounts together."
-ANS_ZH = "\u7b54\u6848\uff1a42"
+ANS_ZH = "答案：42"
 
 
 def test_label_thresholds():

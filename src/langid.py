@@ -18,10 +18,10 @@ DOLLAR_SPAN = re.compile(r"\$([^$]*)\$")
 WORDY = re.compile(r"[A-Za-z]{3,}")
 LATEX_CMD = re.compile(r"\\[A-Za-z]+")
 # Answer-marker lines (English or Chinese) are format, not reasoning.
-ANSWER_LINE = re.compile(r"^\s*(?:answer|\u7b54\u6848)\s*[:\uff1a].*$", re.I | re.M)
+ANSWER_LINE = re.compile(r"^\s*(?:answer|答案)\s*[:：].*$", re.I | re.M)
 # Split on Chinese sentence-final punctuation, or on ASCII punctuation
 # followed by whitespace (so decimals like 3.5 are not split).
-_SENT_SPLIT = re.compile(r"(?<=[\u3002\uff01\uff1f\uff1b])|(?<=[.!?;])\s+")
+_SENT_SPLIT = re.compile(r"(?<=[。！？；])|(?<=[.!?;])\s+")
 
 ZH_THRESH = 0.9  # share of Han units at or above this -> "zh"
 EN_THRESH = 0.1  # at or below this -> "en"; in between -> "mixed"

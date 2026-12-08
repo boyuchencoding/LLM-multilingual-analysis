@@ -1,10 +1,10 @@
 """Split reasoning traces from final answers and extract numeric answers."""
 import re
 
-# English "answer" and Chinese "answer" (U+7B54 U+6848), with an optional
-# copula and either ASCII or full-width colon.
+# Answer marker in English or Chinese, with an optional copula and either a
+# half-width or full-width colon.
 _MARKER = re.compile(
-    r"(?:answer|\u7b54\u6848)\s*(?:is|\u662f)?\s*[:\uff1a]?\s*"
+    r"(?:answer|答案)\s*(?:is|是)?\s*[:：]?\s*"
     r"[\$\\\s]*(?:boxed\{)?\s*(-?[\d,]*\.?\d+)",
     re.IGNORECASE,
 )
