@@ -186,8 +186,9 @@ is not accompanied by a move to English.
 *The question language holds, asymmetrically.* When asked to reason in English on a
 Chinese question, Qwen2.5 complies almost always, Qwen3 departs from English in 19.2% of
 traces, and Llama-3.1 and R1-Distill reason in Chinese in 98.0% and 99.2% of traces.
-The opposite request is followed far more often: asked to reason in Chinese on an English
-question, Llama-3.1 departs in 0.5% of traces, Qwen3 in 8.5% and R1-Distill in 20.6%.
+The opposite request is followed far more often (Figure 1): asked to reason in Chinese on
+an English question, Llama-3.1 departs in 0.5% of traces, Qwen3 in 8.5% and R1-Distill in
+20.6%.
 Llama-3.1 can reason in Chinese on request, but a Chinese question keeps it in Chinese
 against an English instruction.
 
@@ -214,8 +215,8 @@ English.
 
 R1-Distill decides at the outset. Llama-3.1 either starts in Chinese or opens in English,
 typically with a plan, and returns to Chinese early: its planning steps are off-language
-in 65% of cases against 92-100% for other roles. Qwen3 shows both patterns, with mid-trace
-switches more frequent.
+in 65% of cases against 92-100% for other roles (Figure A1). Qwen3 shows both patterns,
+with mid-trace switches more frequent.
 
 *Roles and the key step.* For Qwen3, steps that restate the problem are most often
 off-language (16.2%), verification steps least often (2.5%), and the key step is below
@@ -284,13 +285,13 @@ Chinese questions without an instruction. 95% bootstrap CI; Wilcoxon p.
 | R1-Distill | reason in English | +0.2 [-2.1, +2.5] | 0.95 | 314 -> 344 |
 
 Forcing Chinese with a prefill lowers accuracy for Llama-3.1 (-5.2 points), Qwen3 (-3.0)
-and R1-Distill (-2.8), and leaves Qwen2.5 unchanged (Table 4, Figure 3). Because all
+and R1-Distill (-2.8), and leaves Qwen2.5 unchanged (Table 4; Figure A2). Because all
 models already reason in Chinese without an instruction, the prefill does not change the
 reasoning language. It changes how much the model writes: Qwen3's traces shrink from
 1,721 to 428 tokens and R1-Distill's from 314 to 130.
 
 Across conditions, the change in accuracy follows the change in reasoning length
-(Figure 4). Among the ten conditions that keep the reasoning language unchanged, all ten
+(Figure 2). Among the ten conditions that keep the reasoning language unchanged, all ten
 move accuracy in the same direction as length (sign test p = 0.002; Spearman rho = 0.86,
 p = 0.002); including the two conditions in which the language changes, 11 of 12 do
 (p = 0.006). The clearest case is Llama-3.1 asked to reason in English: it keeps
@@ -368,3 +369,19 @@ an intervention also changes how much the model writes.
   randomize reasoning length.
 - **Prompt wording.** We use one wording per instruction; other phrasings, or
   instructions written in the target language, may be followed differently.
+
+## Figures
+
+- **Figure 1** (`fig_off_share.png`): Share of traces with at least one off-language
+  step, for Chinese questions without an instruction, Chinese questions asked to reason in
+  English, and English questions asked to reason in Chinese.
+- **Figure 2** (`fig_length_vs_accuracy.png`): Accuracy change against reasoning-length
+  change (log2 ratio of tokens) relative to Chinese questions without an instruction, one
+  point per model and condition, with 95% bootstrap CIs. Hollow markers: conditions in
+  which the reasoning language changed.
+- **Figure A1** (appendix, `fig_position.png`): Share of steps in the non-instructed
+  language by relative position in the trace. It includes traces that are off-language
+  from the first step, so it shows where the trace is in which language, not the risk of
+  a new switch (Section 4.2).
+- **Figure A2** (appendix, `fig_counterfactual.png`): Accuracy change under each forced
+  condition with 95% bootstrap CIs (the data of Table 4).

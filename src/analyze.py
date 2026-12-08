@@ -564,28 +564,36 @@ def _legend_below(fig, axes):
     fig.tight_layout()
 
 
+LANG_CONDS = [  # (axis label, condition) for the language-choice figure
+    ("Chinese question,\nno instruction", "zh/none/none"),
+    ("Chinese question,\nasked to reason in English", "zh/en/none"),
+    ("English question,\nasked to reason in Chinese", "en/zh/none"),
+]
+
+
 def fig_off_share(gens, path):
+    """Share of traces with at least one off-language step, with value labels,
+    so near-zero bars read as zero rather than as missing."""
     import matplotlib.pyplot as plt
-    conds = [("none", BASE)] + COMPARISONS
     models = models_in(gens)
-    tab = (gens[gens["lang"] == "zh"].groupby(["model", "cond"])["off_share"]
-           .mean().unstack())
-    fig, ax = plt.subplots(figsize=(7.5, 3.8), dpi=200)
+    tab = gens.groupby(["model", "cond"])["has_off"].mean().unstack()
+    fig, ax = plt.subplots(figsize=(7.5, 3.9), dpi=200)
     width = 0.8 / max(len(models), 1)
-    top = 0.0
     for k, m in enumerate(models):
-        vals = [tab.loc[m].get(cond_name(c), np.nan) if m in tab.index else np.nan
-                for _, c in conds]
-        top = max([top] + [v for v in vals if not np.isnan(v)])
-        xs = np.arange(len(conds)) + (k - (len(models) - 1) / 2) * width
+        vals = [100 * tab.loc[m].get(c, np.nan) if m in tab.index else np.nan
+                for _, c in LANG_CONDS]
+        xs = np.arange(len(LANG_CONDS)) + (k - (len(models) - 1) / 2) * width
         ax.bar(xs, vals, width=width, color=color_of(m), label=m,
                edgecolor="white", linewidth=1.5)
-    ax.set_xticks(np.arange(len(conds)), [n for n, _ in conds])
-    ax.set_ylabel("Share not in expected language", color=INK2, fontsize=9)
-    ax.set_title("Chinese questions: off-language share of the reasoning trace",
+        for x, v in zip(xs, vals):
+            if not np.isnan(v):
+                ax.text(x, v + 1.5, f"{v:.0f}" if v >= 1 or v == 0 else f"{v:.1f}",
+                        ha="center", va="bottom", fontsize=7.5, color=INK)
+    ax.set_xticks(np.arange(len(LANG_CONDS)), [n for n, _ in LANG_CONDS], fontsize=8.5)
+    ax.set_ylabel("Traces with an off-language step (%)", color=INK2, fontsize=9)
+    ax.set_title("Departures from the expected reasoning language",
                  color=INK, fontsize=10, loc="left")
-    # Small shares would be invisible on a fixed 0-1 axis.
-    ax.set_ylim(0, min(1.0, max(0.05, top * 1.2)))
+    ax.set_ylim(0, 110)
     _style(ax)
     _legend_below(fig, [ax])
     fig.savefig(path)
