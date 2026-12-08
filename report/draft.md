@@ -345,7 +345,10 @@ language, it does so early, most often while restating the problem, and the risk
 the model keeps writing. Repeating the instruction, before the question or as a system
 prompt, does not counter this, and for Qwen3 even increases it. Re-reading the question
 seems to pull the model back into the question's language, and longer reasoning offers
-more occasions for this.
+more occasions for this. Example 4 (Appendix C) switches in the sentence right after an
+English opening, while restating the problem; in another Qwen3 trace reasoning in
+English, the only Chinese step is a verbatim quotation of the question, after which the
+model returns to English.
 
 *Language matters less than length.* Departures do not reduce accuracy within a question,
 and interventions on the reasoning language change accuracy in the direction of the
@@ -369,6 +372,144 @@ an intervention also changes how much the model writes.
   randomize reasoning length.
 - **Prompt wording.** We use one wording per instruction; other phrasings, or
   instructions written in the target language, may be followed differently.
+
+## Appendix A: Prompts
+
+The instruction is appended to the question after a blank line. Chinese strings are given
+by their English meaning; the exact strings are in `src/prompts.py`.
+
+| Question | Instruction | Text appended after the question |
+|---|---|---|
+| zh | none | (Chinese) "On the last line, write 'Answer:' followed by the final number." |
+| zh | reason in Chinese | (Chinese) "Please reason step by step in Chinese." + the line above |
+| zh | reason in English | "Please reason step by step in English. End your response with a final line of the form "Answer: <number>"." |
+| en | none | "End your response with a final line of the form "Answer: <number>"." |
+| en | reason in English | "Please reason step by step in English." + the line above |
+| en | reason in Chinese | "Please reason step by step in Chinese." + the line above |
+
+*Prefill.* The response starts with the Chinese word for "First," followed by a
+full-width comma; for reasoning models it is placed right after the opening think tag.
+
+*Instruction position.* The extra copy is "Please reason step by step in English.",
+placed either before the question (separated by a blank line) or as the system prompt.
+
+## Appendix B: Full results
+
+1,250 generations per row (250 questions x 5 samples). Accuracy CIs are Wilson
+intervals over generations. Off-language share: share of language units (Han characters
+and Latin words) not in the expected language.
+
+| Model | Question / instruction | Accuracy [95% CI] | Off-language share | Traces with off-language step |
+|---|---|---|---|---|
+| Qwen2.5 | en / none | 90.4 [88.6, 91.9] | 0.0 | 0.0 |
+| Qwen2.5 | en / reason in English | 91.9 [90.3, 93.3] | 0.0 | 0.0 |
+| Qwen2.5 | en / reason in Chinese | 89.4 [87.6, 91.0] | 2.1 | 0.0 |
+| Qwen2.5 | zh / none | 80.4 [78.1, 82.5] | 0.1 | 0.0 |
+| Qwen2.5 | zh / reason in Chinese | 82.5 [80.3, 84.5] | 0.1 | 0.0 |
+| Qwen2.5 | zh / reason in English | 83.4 [81.2, 85.3] | 0.7 | 0.2 |
+| Qwen2.5 | zh / none, Chinese prefill | 81.6 [79.4, 83.7] | 0.1 | 0.0 |
+| Llama-3.1 | en / none | 83.8 [81.7, 85.8] | 0.0 | 0.0 |
+| Llama-3.1 | en / reason in English | 86.5 [84.5, 88.3] | 0.0 | 0.0 |
+| Llama-3.1 | en / reason in Chinese | 75.0 [72.6, 77.4] | 3.3 | 0.5 |
+| Llama-3.1 | zh / none | 66.0 [63.3, 68.6] | 0.2 | 0.0 |
+| Llama-3.1 | zh / reason in Chinese | 67.8 [65.2, 70.4] | 0.2 | 0.2 |
+| Llama-3.1 | zh / reason in English | 71.0 [68.5, 73.5] | 95.9 | 98.0 |
+| Llama-3.1 | zh / reason in English, + before question | 70.0 [67.4, 72.5] | 84.4 | 89.8 |
+| Llama-3.1 | zh / reason in English, + system prompt | 69.4 [66.7, 71.9] | 99.3 | 99.8 |
+| Llama-3.1 | zh / none, Chinese prefill | 60.8 [58.1, 63.5] | 0.3 | 0.1 |
+| Qwen3 | en / none | 96.2 [94.9, 97.1] | 0.0 | 0.0 |
+| Qwen3 | en / reason in English | 96.9 [95.8, 97.7] | 0.0 | 0.0 |
+| Qwen3 | en / reason in Chinese | 96.4 [95.2, 97.3] | 4.3 | 8.5 |
+| Qwen3 | zh / none | 89.6 [87.8, 91.2] | 0.0 | 0.2 |
+| Qwen3 | zh / reason in Chinese | 89.0 [87.1, 90.6] | 0.0 | 0.0 |
+| Qwen3 | zh / reason in English | 90.2 [88.5, 91.8] | 9.4 | 19.2 |
+| Qwen3 | zh / reason in English, + before question | 90.3 [88.6, 91.8] | 19.2 | 28.7 |
+| Qwen3 | zh / reason in English, + system prompt | 89.3 [87.4, 90.9] | 40.7 | 45.9 |
+| Qwen3 | zh / none, Chinese prefill | 86.6 [84.6, 88.3] | 0.1 | 0.1 |
+| R1-Distill | en / none | 88.7 [86.8, 90.4] | 0.0 | 0.0 |
+| R1-Distill | en / reason in English | 88.2 [86.3, 89.8] | 0.0 | 0.0 |
+| R1-Distill | en / reason in Chinese | 87.0 [85.1, 88.8] | 22.8 | 20.6 |
+| R1-Distill | zh / none | 81.2 [78.9, 83.3] | 0.1 | 0.0 |
+| R1-Distill | zh / reason in Chinese | 79.6 [77.3, 81.7] | 0.1 | 0.2 |
+| R1-Distill | zh / reason in English | 81.4 [79.1, 83.4] | 99.1 | 99.2 |
+| R1-Distill | zh / reason in English, + before question | 82.0 [79.8, 84.0] | 99.7 | 99.8 |
+| R1-Distill | zh / reason in English, + system prompt | 81.0 [78.8, 83.1] | 99.5 | 99.7 |
+| R1-Distill | zh / none, Chinese prefill | 78.4 [76.0, 80.6] | 0.1 | 0.0 |
+
+## Appendix C: Example traces
+
+Chinese text is translated; text the model wrote in English is quoted verbatim. Each
+step shows its automatic label as [language | role]; the arrow marks the first step
+outside the instructed language. Middle steps are elided with "...".
+
+**Example 1. Qwen3, Chinese question asked to reason in English: Chinese from the first
+step, answer in English** (question 142, sample 1, correct).
+
+*Question:* Jordan plays video games for 2 hours a day. He also has a part-time job that
+pays $10 per hour. If Jordan spent his gaming time working, how much would he earn in a
+week?
+
+```
+ 0 [zh | plan]     Okay, now I need to solve this problem.            <- first off-language step
+ 1 [zh | restate]  The problem says Jordan plays video games 2 hours a day, and he has a
+                   part-time job paying $10 per hour.
+   ...
+ 9 [zh | compute]  A week has 7 days, so ... 2 hours/day x 7 days = 14 hours.
+10 [zh | compute, key]  Then the wage is $10, so the total "earnings" is
+                   14 hours x $10/hour = $140.
+   ...
+18 [zh | final]    So the answer should be $140.
+Answer (English, verbatim): "Jordan spends 2 hours daily playing video games. If he uses
+this time instead for work at $10 per hour ... Weekly earnings: $20/day x 7 days = $140.
+Answer: 140"
+```
+
+**Example 2. Llama-3.1, Chinese question asked to reason in English: opens in English,
+switches after one word** (question 105, sample 0, correct).
+
+*Question:* Cody ate three times as many cookies as Amir. If Amir ate 5 cookies, how many
+cookies did they eat in total?
+
+```
+0 [mixed | plan]     "Let's" + (Chinese) analyze this problem:
+2 [zh | restate]     Amir ate 5 cookies.                               <- first off-language step
+4 [zh | compute]     Cody ate three times as many as Amir, so Cody ate 3 * 5 = 15 cookies.
+6 [zh | compute, key]  Two people ate cookies, so in total they ate 5 + 15 = 20 cookies.
+7 [final]            "Answer: 20"
+```
+
+**Example 3. R1-Distill, Chinese question asked to reason in English (instruction also in
+the system prompt): thinks in Chinese, answers in English** (question 168, sample 2,
+correct).
+
+*Question:* Jimmy has $2 more than twice as much money as Ethel. If Ethel has $8, how much
+money does Jimmy have now?
+
+```
+Thinking:
+0 [zh | restate]  First, we know Jimmy's money is $2 more than twice Ethel's.  <- first off-language step
+1 [zh | restate]  Ethel has $8.
+2 [zh | compute]  Jimmy's money = Ethel's money x 2 + $2.
+3 [zh | other]    Computing this, Jimmy has $18.
+Answer (English, verbatim): "Let's solve the problem step by step. Given: Jim has twice
+as much money as Elsa, plus $2. Elsa has $8. ..."
+```
+
+**Example 4. Qwen3, Chinese question asked to reason in English: switches while
+restating the problem** (question 152, sample 3, correct).
+
+*Question:* Carl bought 10 packs of cookies. Each pack has 6 cookies. Each cookie costs
+$0.10. If Carl pays with a $10 bill, how much change will he receive?
+
+```
+0 [mixed | restate]  "Okay, let's see." + (Chinese) Carl bought 10 packs of cookies, 6 per pack.
+1 [zh | restate]     Each cookie is $0.10.                             <- first off-language step
+2 [zh | restate]     He pays $10; we need the change.
+   ...
+10 [zh | compute, key]  Carl pays $10, so the change is $10 - $6 = $4.
+   ...
+Answer (Chinese): ... Answer: 4.00
+```
 
 ## Figures
 
