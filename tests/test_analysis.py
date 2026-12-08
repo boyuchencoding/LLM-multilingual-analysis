@@ -324,3 +324,18 @@ def test_validate_langid_export_is_blind_and_score_works(tmp_path):
     r = score(str(out))
     assert r["n"] == len(sample) - 1
     assert abs(r["agreement"] - (r["n"] - 1) / r["n"]) < 1e-9
+
+
+def test_export_examples_marks_first_switch(tmp_path):
+    from src.export_examples import collect, render
+    res = tmp_path / "res"
+    res.mkdir()
+    _write_synthetic(str(res), n_q=10, n_s=1)
+    specs = [("mid-trace switch", "Qwen3-8B", "zh/en/none",
+              lambda g, s: g["switch_type"] == "mid_trace"),
+             ("never happens", "Qwen3-8B", "zh/en/none", lambda g, s: False)]
+    picks = collect(str(res), specs=specs, per_spec=2, min_steps=1)
+    assert len(picks[0]) == 2 and picks[1] == []
+    text = render(picks, specs=specs, questions={0: "Q0"})
+    assert text.count("<== first off-language step") == 2
+    assert "(no matching trace found)" in text and "**Question:**" in text
