@@ -1,0 +1,665 @@
+\documentclass[11pt]{article}
+\usepackage[final]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath}
+
+\title{Held by the Question: Reasoning-Language Consistency\\ of LLMs on Chinese Math Problems}
+
+\author{Boyu Chen \\
+  New York University \\
+  DS-GA 1011 Final Project}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When a language model solves a math problem posed in Chinese, does it reason in
+Chinese, switch to English, or mix the two, and does the language of its reasoning
+matter for the answer? We study four open 7--8B models, two instruction-tuned and two
+reasoning models, on the Chinese and English versions of MGSM, with and without
+instructions about the reasoning language, with a forced Chinese opening, and with
+repeated instructions. Without instructions, no model switches to English: the question
+language sets the reasoning language. Asked to reason in English on Chinese questions,
+two of the four models keep reasoning in Chinese in almost every trace, although they
+follow the opposite request. Where the reasoning leaves the instructed language, it does
+so early and while restating the problem, and its risk grows with the length of the
+reasoning rather than with problem difficulty; repeating the instruction does not reduce
+it. Forcing the reasoning language changes accuracy mainly through how much the model
+writes: across conditions that keep the language fixed, accuracy moves with reasoning
+length in 10 of 10 cases. For these models, the language of reasoning is held by the
+question and has little effect of its own on correctness.
+\end{abstract}
+
+\section{Introduction}
+
+Multilingual evaluations of chain-of-thought reasoning \citep{wei2022cot} usually report
+only final-answer accuracy \citep{shi2023mgsm}. Accuracy does not reveal the language of
+the reasoning itself, which matters to a reader: a user who reads only Chinese cannot
+check reasoning that silently moves into English. There are reasons to expect such moves.
+Multilingual models appear to process text through English-like intermediate
+representations \citep{wendler2024llamas,schut2025think}, English reasoning is often
+competitive with reasoning in the question's language \citep{shi2023mgsm}, and the long
+reasoning traces of recent reasoning models are known to mix languages
+\citep{deepseek2025r1}.
+
+We ask four questions about Chinese math word problems.
+(1)~Which language do models reason in, and can instructions steer it?
+(2)~When the reasoning departs from the expected language, where in the trace does this
+happen, and is it tied to the most important step of the solution?
+(3)~Can a departure be predicted from the question before generation?
+(4)~If the reasoning language is forced, does accuracy change?
+
+We evaluate Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, Qwen3-8B and
+DeepSeek-R1-Distill-Qwen-7B on the 250 problems of MGSM in Chinese, with the English
+version as a control. We vary the instruction (none, reason in Chinese, reason in
+English), force a Chinese opening by prefilling, and repeat the instruction in different
+positions. We label the language of every reasoning step in 42,500 generations. Our
+findings are:
+\begin{itemize}
+\setlength\itemsep{0pt}
+\item \textbf{No spontaneous switch.} Without an instruction, every model reasons in
+Chinese on Chinese questions.
+\item \textbf{The question holds, asymmetrically.} Asked to reason in English on Chinese
+questions, Llama-3.1 and R1-Distill keep reasoning in Chinese in 98--99\% of traces, yet
+Llama-3.1 follows the opposite request almost always. For reasoning models the thinking
+is harder to steer than the answer.
+\item \textbf{Departures are drift, not decisive steps.} Departures happen early and most
+often while restating the problem, not at the key computation. Within a question, their
+risk grows with the length of the reasoning; difficulty adds nothing once length is
+controlled, and repeating the instruction does not reduce them.
+\item \textbf{Length, not language, moves accuracy.} A forced Chinese opening lowers
+accuracy for three models, but it does so by shortening the reasoning; across
+conditions, accuracy changes follow changes in reasoning length.
+\end{itemize}
+
+\section{Related Work}
+
+\paragraph{Multilingual chain-of-thought.}
+\citet{shi2023mgsm} introduced MGSM, human translations of GSM8K
+\citep{cobbe2021gsm8k} problems into ten languages, and found that reasoning in English
+is often competitive with or better than reasoning in the question's language.
+\citet{barua2025longcot} study long chains of thought across languages with Qwen2.5 and
+Qwen3, comparing native-language and English reasoning mainly by accuracy.
+
+\paragraph{Language consistency of reasoning.}
+\citet{learnglobally2025} define language accuracy and joint accuracy on MGSM and propose
+training to keep the reasoning in the question's language. The DeepSeek-R1 report notes
+language mixing in reasoning traces and adds a language-consistency reward during
+training \citep{deepseek2025r1}.
+
+\paragraph{The internal language of multilingual models.}
+\citet{wendler2024llamas} and \citet{schut2025think} find that intermediate
+representations of multilingual models lean toward English, which raises the question of
+whether this surfaces in the generated reasoning.
+
+Our study is behavioral and focuses on Chinese. It compares instruction-tuned and
+reasoning models side by side, labels the language of individual reasoning steps rather
+than whole responses, and uses interventions (instructions, prefilling and instruction
+placement) to test how the reasoning language responds and whether it affects accuracy.
+
+\section{Experimental Setup}
+
+\subsection{Data and models}
+
+We use MGSM \citep{shi2023mgsm}: 250 grade-school math word problems from GSM8K
+translated by humans into ten languages. Chinese is our main condition; the parallel
+English version is a control, so every Chinese question has an English counterpart with
+the same content and answer.
+
+We evaluate two instruction-tuned and two reasoning models of 7--8B parameters:
+Qwen2.5-7B-Instruct \citep{qwen2024qwen25}, which has substantial Chinese pretraining;
+Llama-3.1-8B-Instruct \citep{grattafiori2024llama3}, trained mostly on English;
+Qwen3-8B in thinking mode \citep{qwen2025qwen3}; and DeepSeek-R1-Distill-Qwen-7B
+\citep{deepseek2025r1}. All models run in vLLM \citep{kwon2023vllm} at temperature 0.6,
+with 5 samples per question, giving 1,250 generations per model and condition. For the
+reasoning models, the reasoning trace is the think block and the answer is the text
+after it; for the instruction-tuned models, the whole response is the trace.
+
+\subsection{Conditions}
+
+Each question is posed in Chinese or English with one of three instructions after it:
+none, ``reason step by step in Chinese'', or ``reason step by step in English'', always
+followed by a request to end with the final numeric answer (Appendix~\ref{app:prompts}).
+Instructions are written in the question language, except the request to reason in
+English, which is in English.
+
+\paragraph{Prefill.} To force Chinese reasoning without an instruction, we prefill the
+first tokens of the response with a short Chinese opener meaning ``First,''. For
+reasoning models, the prefill goes inside the think block.
+
+\paragraph{Instruction position.} For Chinese questions with the request to reason in
+English, we add a second copy of the language instruction, either before the question or
+as a system prompt, keeping the original instruction after the question.
+
+\subsection{Measuring the reasoning language}
+
+\paragraph{Steps and labels.} We split each trace into steps at line breaks and
+sentence-final punctuation. After removing numbers, mathematical expressions and LaTeX,
+we count Han characters and Latin words of two or more letters. A step is labeled
+Chinese if at least 90\% of these units are Han, English if at most 10\% are, and mixed
+otherwise. A step is \emph{off-language} if it is labeled with the language other than
+the expected one: the question language without an instruction, otherwise the instructed
+or prefilled language.
+
+\paragraph{Validation.} We annotated 100 steps sampled by automatic label (40 Chinese,
+40 English, 20 mixed), blind to the label. Steps labeled Chinese and English agreed with
+the annotation in 97.5\% and 100\% of cases. All 20 steps labeled mixed were judged to be
+in a single language (14 Chinese, 6 English), typically Chinese sentences quoting English
+names, units or question text. Because off-language steps are defined by the Chinese and
+English labels only, this error makes our switch rates conservative.
+
+\paragraph{Step roles.} A rule-based tagger gives each step one role: \emph{final}
+(states the answer), \emph{verify} (checks earlier work), \emph{compute} (contains
+arithmetic, in symbols or words), \emph{restate} (before the first computation, with
+numbers from the problem) or \emph{plan} (before the first computation, without
+numbers). The \emph{key step} is the first step whose computation yields the gold
+answer.
+
+\paragraph{Accuracy and length.} The answer is the number after an explicit answer
+marker, otherwise the last number in the answer text. Reasoning length is the number of
+trace tokens under each model's own tokenizer.
+
+\subsection{Statistical analysis}
+
+Comparisons between conditions are paired by question: we average correctness over the
+5 samples of each question and compare per-question accuracy, with 95\% bootstrap
+confidence intervals over questions and Wilcoxon signed-rank tests. Regression standard
+errors are clustered by question.
+
+\section{Results}
+
+\subsection{Which language do models reason in?}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+& \multicolumn{2}{c}{Accuracy} & \multicolumn{3}{c}{Traces off-language (\%)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Model & en & zh & zh/none & zh/en & en/zh \\
+\midrule
+Qwen2.5    & 90.4 & 80.4 & 0.0 & 0.2  & 0.0  \\
+Llama-3.1  & 83.8 & 66.0 & 0.0 & 98.0 & 0.5  \\
+Qwen3      & 96.2 & 89.6 & 0.2 & 19.2 & 8.5  \\
+R1-Distill & 88.7 & 81.2 & 0.0 & 99.2 & 20.6 \\
+\bottomrule
+\end{tabular}
+\caption{Accuracy without an instruction, and the share of traces with at least one
+off-language step: Chinese questions without an instruction (zh/none), Chinese questions
+asked to reason in English (zh/en), and English questions asked to reason in Chinese
+(en/zh). 1,250 generations per cell.}
+\label{tab:overview}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_off_share.png}
+\caption{Share of traces with at least one step outside the expected reasoning language.
+Without an instruction no model leaves Chinese; asked to reason in English on Chinese
+questions, Llama-3.1 and R1-Distill stay in Chinese almost always, while the opposite
+request is mostly followed.}
+\label{fig:lang}
+\end{figure*}
+
+\paragraph{No spontaneous switch.} Without an instruction, every model reasons in
+Chinese on Chinese questions (Table~\ref{tab:overview}, Figure~\ref{fig:lang}). Across
+the four models, at most 2 of 1,250 traces contain an English step, and English makes up
+at most 0.2\% of the reasoning. All models are less accurate on Chinese than on English
+questions, by 6.6 to 17.8 points, but this gap does not come with a move to English.
+
+\paragraph{The question language holds, asymmetrically.} Asked to reason in English on a
+Chinese question, Qwen2.5 almost always complies, Qwen3 leaves English in 19.2\% of
+traces, and Llama-3.1 and R1-Distill reason in Chinese in 98.0\% and 99.2\% of traces.
+The opposite request is followed far more often: asked to reason in Chinese on an English
+question, Llama-3.1 departs in 0.5\% of traces, Qwen3 in 8.5\% and R1-Distill in 20.6\%.
+Llama-3.1 can reason in Chinese on request, but a Chinese question keeps it in Chinese
+against an English instruction.
+
+\paragraph{Thinking is harder to steer than answering.} For R1-Distill the instruction
+reaches the answer more than the reasoning. With the instruction repeated in the system
+prompt, 99.7\% of its traces still think in Chinese, yet 36.7\% of its final answers are
+in English, against 1.7\% without the repetition.
+
+\subsection{Where does the language change?}
+\label{sec:where}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Model & From start & Later & Median pos. \\
+\midrule
+Qwen2.5    & 0.0  & 0.2  & --    \\
+Llama-3.1  & 57.8 & 40.2 & 19\%  \\
+Qwen3      & 7.2  & 12.0 & 25\%  \\
+R1-Distill & 99.0 & 0.2  & --    \\
+\bottomrule
+\end{tabular}
+\caption{Chinese questions asked to reason in English: share of traces (\%) that are
+off-language from their first step, and that start in English and switch later, with the
+median relative position of the switch.}
+\label{tab:patterns}
+\end{table}
+
+We distinguish traces that are off-language from their first step, where the language is
+chosen at the outset, from traces that start in the expected language and switch later
+(Table~\ref{tab:patterns}). R1-Distill decides at the outset. Llama-3.1 either starts in
+Chinese or opens in English, typically with a one-line plan, and returns to Chinese early
+(Appendix~\ref{app:examples}, Example 2): its planning steps are off-language in 65\% of
+cases, against 92--100\% for its other step roles. Qwen3 shows both patterns, with
+mid-trace switches more frequent.
+
+\paragraph{Roles and the key step.} For Qwen3, steps that restate the problem are most
+often off-language (16.2\%) and verification steps least often (2.5\%). The key step is
+below average (8.5\% against 11.1\% for other steps): switches do not concentrate on the
+decisive computation.
+
+\paragraph{Hazard of the first switch.} To separate where a switch happens from which
+questions produce switches, we model the per-step probability that a step is the first
+off-language step. We keep traces that start in the expected language, and only their
+steps up to and including the first switch, so that later effects of a switch do not
+enter. A linear probability model with question fixed effects compares samples of the
+same question and holds difficulty fixed; a second model replaces the fixed effects with
+difficulty, measured as one minus the model's accuracy on the English version of the
+question. Position is $\log_2(1 + \text{step index})$.
+
+Within a question, the risk of switching grows with position: a doubling of the step
+index raises the per-step risk by 34\% of its average for Qwen3 and by 48\% for Llama-3.1
+(both $p < 0.001$). Restatement steps add a risk of 3.0 times the average for Qwen3 and
+1.4 times for Llama-3.1 (both $p < 0.001$). Once position and role are controlled,
+difficulty does not predict switching (Qwen3 $p = 0.65$, Llama-3.1 $p = 0.18$). The same
+pattern holds with the instruction repeated (Appendix~\ref{app:hazard}). R1-Distill has
+too few mid-trace switches for this analysis.
+
+\paragraph{Switching and accuracy.} Traces that switch are less accurate overall, but
+this reflects which questions they come from. Comparing samples of the same question,
+switched and unswitched samples do not differ reliably (Qwen3: $-2.8$ points, 95\% CI
+$[-7.0, +1.3]$, 95 questions; R1-Distill on English questions: $+2.5$, $[-2.2, +7.7]$, 86
+questions).
+
+\subsection{Can the switch be predicted from the question?}
+
+We predict each question's off-language rate, averaged over samples, from features
+available before generation: question length, number of quantities, magnitude of the
+largest number, presence of decimals, number of sentences, Latin words in the question,
+and the model's accuracy and number of steps on the English version. We use ridge
+regression for the rate and logistic regression for whether any sample switches, with
+5-fold cross-validation.
+
+Prediction is possible only where behavior varies across questions: Qwen2.5 almost never
+switches, while Llama-3.1 and R1-Distill almost always do on Chinese questions asked to
+reason in English. Where it varies, the switch is partly predictable: AUC 0.74 for Qwen3
+on English questions asked to reason in Chinese, 0.58 for Qwen3 on Chinese questions
+asked to reason in English, and 0.56 for R1-Distill on English questions asked to reason
+in Chinese, while the cross-validated $R^2$ for the rate stays near zero. Question length
+is the strongest feature for Qwen3 in both directions, with a positive coefficient. This
+is consistent with Section~\ref{sec:where}: longer problems lead to longer traces, which carry more
+risk of switching.
+
+\subsection{Does forcing the language change accuracy?}
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Model & Condition & $\Delta$ accuracy [95\% CI] & $p$ & Tokens (base) & Tokens (forced) \\
+\midrule
+\multirow{3}{*}{Qwen2.5}    & reason in Chinese & $+2.1$ [$-0.2$, $+4.2$] & 0.17 & 167 & 207 \\
+                            & Chinese prefill   & $+1.2$ [$-1.0$, $+3.5$] & 0.47 & 167 & 176 \\
+                            & reason in English & $+3.0$ [$+0.2$, $+6.0$] & 0.08 & 167 & 244 \\
+\midrule
+\multirow{3}{*}{Llama-3.1}  & reason in Chinese & $+1.8$ [$-1.2$, $+4.6$] & 0.11 & 161 & 215 \\
+                            & Chinese prefill   & $-5.2$ [$-8.1$, $-2.2$] & 0.009 & 161 & 154 \\
+                            & reason in English & $+5.0$ [$+2.2$, $+7.9$] & $<$0.001 & 161 & 234 \\
+\midrule
+\multirow{3}{*}{Qwen3}      & reason in Chinese & $-0.6$ [$-1.6$, $+0.3$] & 0.25 & 1721 & 1635 \\
+                            & Chinese prefill   & $-3.0$ [$-5.5$, $-0.7$] & 0.023 & 1721 & 428 \\
+                            & reason in English & $+0.6$ [$-1.1$, $+2.3$] & 0.56 & 1721 & 1112 \\
+\midrule
+\multirow{3}{*}{R1-Distill} & reason in Chinese & $-1.6$ [$-3.9$, $+0.7$] & 0.26 & 314 & 186 \\
+                            & Chinese prefill   & $-2.8$ [$-4.9$, $-0.9$] & 0.014 & 314 & 130 \\
+                            & reason in English & $+0.2$ [$-2.1$, $+2.5$] & 0.95 & 314 & 344 \\
+\bottomrule
+\end{tabular}
+\caption{Change in accuracy (points) relative to Chinese questions without an
+instruction, paired by question (bootstrap CI, Wilcoxon $p$), and mean reasoning length
+in tokens.}
+\label{tab:forced}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/fig_length_vs_accuracy.png}
+\caption{Accuracy change against change in reasoning length (log$_2$ ratio of tokens),
+relative to Chinese questions without an instruction; one point per model and condition,
+with 95\% bootstrap CIs. Hollow markers: conditions in which the reasoning language
+changed.}
+\label{fig:length}
+\end{figure*}
+
+A forced Chinese opening lowers accuracy for Llama-3.1 ($-5.2$ points), Qwen3 ($-3.0$)
+and R1-Distill ($-2.8$), and leaves Qwen2.5 unchanged (Table~\ref{tab:forced}). Since all
+models already reason in Chinese without an instruction, the prefill does not change the
+reasoning language. It changes how much the model writes: Qwen3's traces shrink from
+1,721 to 428 tokens and R1-Distill's from 314 to 130.
+
+Across conditions, the change in accuracy follows the change in reasoning length
+(Figure~\ref{fig:length}). All ten conditions that keep the reasoning language unchanged
+move accuracy in the same direction as length (sign test $p = 0.002$; Spearman
+$\rho = 0.86$, $p = 0.002$); including the two conditions in which the language changes,
+11 of 12 do ($p = 0.006$). The clearest case is Llama-3.1 asked to reason in English: it
+keeps reasoning in Chinese, writes 45\% more tokens, and gains 5.0 points.
+
+\subsection{Does repeating the instruction help?}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llccccc}
+\toprule
+Model & Placement & All & Short & Med. & Long & Acc. \\
+\midrule
+\multirow{3}{*}{Qwen3}      & after  & 19.2 & 3.6  & 13.9 & 40.0 & 90.2 \\
+                            & +before & 28.7 & 16.1 & 21.8 & 52.6 & 90.3 \\
+                            & +system & 45.9 & 33.0 & 42.4 & 64.8 & 89.3 \\
+\midrule
+\multirow{3}{*}{Llama-3.1}  & after  & 98.0 & 97.9 & 98.3 & 97.8 & 71.0 \\
+                            & +before & 89.8 & 87.9 & 89.6 & 91.1 & 70.0 \\
+                            & +system & 99.8 & 99.5 & 100  & 100  & 69.4 \\
+\midrule
+\multirow{3}{*}{R1-Distill} & after  & 99.2 & 98.8 & 99.5 & 99.3 & 81.4 \\
+                            & +before & 99.8 & 100  & 100  & 99.3 & 82.0 \\
+                            & +system & 99.7 & 99.7 & 99.8 & 99.4 & 81.0 \\
+\bottomrule
+\end{tabular}
+\caption{Chinese questions asked to reason in English: share of traces (\%) with an
+off-language step by instruction placement, overall and by tertile of reasoning length
+(tertiles of the single-instruction condition), and accuracy.}
+\label{tab:position}
+\end{table}
+
+If departures from the instructed language arose because the instruction loses its
+influence over a long trace, a second copy of the instruction should reduce them, most of
+all in long traces. It does not (Table~\ref{tab:position}). For Qwen3, the extra copy
+increases departures from English at every length. For R1-Distill it has no effect. For
+Llama-3.1, the copy placed before the question makes more traces open in English (the
+share off-language from the first step falls from 57.8\% to 16.8\%), but most of them
+return to Chinese early, at a median of 18\% of the trace. Accuracy is unchanged in all
+cases, within 1.6 points. Together with Section~\ref{sec:where}, this suggests that the drift back to
+the question language grows with the length of the reasoning but is not corrected by
+making the instruction more prominent.
+
+\section{Discussion}
+
+\paragraph{The question language is a strong default.} On Chinese questions, none of the
+four models moves its reasoning into English on its own, including the two reasoning
+models and the mostly English-trained Llama-3.1. Whatever role English-like internal
+representations play, they do not surface as English text in the reasoning of these
+models on this task.
+
+\paragraph{Instructions about the reasoning language are weak and asymmetric.} The same
+model can follow a request to reason in Chinese on an English question yet ignore a
+request to reason in English on a Chinese question. The question text pulls harder than
+the instruction, and for reasoning models the pull is strongest in the thinking.
+
+\paragraph{Departures look like drift toward the question.} When a trace leaves the
+instructed language, it does so early, most often while restating the problem, and the
+risk grows as the model keeps writing. Repeating the instruction does not counter this,
+and for Qwen3 even increases it. Re-reading the question seems to pull the model back
+into the question's language, and longer reasoning offers more occasions for this.
+Example~4 (Appendix~\ref{app:examples}) switches in the sentence after an English
+opening, while restating the problem; in another Qwen3 trace reasoning in English, the
+only Chinese step is a verbatim quotation of the question, after which the model
+returns to English.
+
+\paragraph{Language matters less than length.} Departures do not reduce accuracy within
+a question, and interventions on the reasoning language move accuracy in the direction
+of the change in reasoning length. For a reader who wants reasoning they can check, the
+practical message is reassuring: on Chinese questions these models reason in Chinese by
+default, and asking them to reason in English brings no reliable gain beyond what longer
+reasoning gives. For evaluation, comparisons of reasoning languages should check whether
+an intervention also changes how much the model writes.
+
+\section*{Limitations}
+
+MGSM is translated from English and at grade-school level; harder or Chinese-native
+problems may produce longer reasoning and different language behavior. All models have
+7--8B parameters, and larger models may follow language instructions differently. Our
+language and role labels come from rules; the language labels were validated on 100
+steps, the role labels were not, and the key step (the first step computing the gold
+answer) is a coarse stand-in for the most important step. The hazard model and the
+relation between length and accuracy are observational: comparisons within questions
+control for difficulty but do not randomize reasoning length. Finally, we used one
+wording per instruction; other phrasings may be followed differently.
+
+\bibliography{references}
+
+\appendix
+
+\section{Prompts}
+\label{app:prompts}
+
+The instruction is appended to the question after a blank line.
+\begin{itemize}
+\setlength\itemsep{0pt}
+\item Chinese question, no instruction: (in Chinese) ``On the last line, write `Answer:'
+followed by the final number.''
+\item Chinese question, reason in Chinese: (in Chinese) ``Please reason step by step in
+Chinese.'' followed by the line above.
+\item Chinese question, reason in English: ``Please reason step by step in English. End
+your response with a final line of the form `Answer: <number>'.''
+\item English question, no instruction: ``End your response with a final line of the form
+`Answer: <number>'.''
+\item English question, reason in English or Chinese: ``Please reason step by step in
+English.'' or ``Please reason step by step in Chinese.'' followed by the line above.
+\end{itemize}
+The prefill is the Chinese word for ``First,'' followed by a full-width comma, placed
+right after the opening think tag for reasoning models. In the instruction-position
+experiment, the extra copy is ``Please reason step by step in English.'', placed before
+the question or as the system prompt.
+
+\section{Hazard model}
+\label{app:hazard}
+
+Table~\ref{tab:hazard} reports the hazard model for every condition with at least 20
+switches. Effects are divided by the mean per-step hazard. Position and restatement come
+from the model with question fixed effects; difficulty from the model without them.
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llrrrrr}
+\toprule
+Model & Condition & Traces & Switches & Pos. & Rest. & Diff. $p$ \\
+\midrule
+Qwen3 & zh/en         & 1160 & 150 & 0.34 & 2.97 & 0.65 \\
+Qwen3 & zh/en +before & 1035 & 144 & 0.41 & 2.81 & 0.15 \\
+Qwen3 & zh/en +system &  758 &  82 & 0.35 & 3.37 & 0.85 \\
+Qwen3 & en/zh         & 1241 &  97 & 0.47 & 0.46$^\dagger$ & 0.39 \\
+Llama-3.1 & zh/en         &  527 & 502 & 0.48 & 1.42 & 0.18 \\
+Llama-3.1 & zh/en +before & 1040 & 913 & 0.34 & 1.86 & 0.02 \\
+Llama-3.1 & zh/en +system &  100 &  98 & 0.82 & 0.69 & 0.83 \\
+\bottomrule
+\end{tabular}}
+\caption{Relative effects of position (per doubling of the step index) and of a
+restatement step on the per-step risk of the first switch, and the $p$-value of
+difficulty. All position and restatement effects have $p < 0.02$ except
+$^\dagger$ ($p = 0.18$).}
+\label{tab:hazard}
+\end{table}
+
+\section{Full results}
+\label{app:full}
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{llrrr}
+\toprule
+Model & Question / instruction & Accuracy [95\% CI] & Off-language share & Traces off-language \\
+\midrule
+Qwen2.5 & en / none & 90.4 [88.6, 91.9] & 0.0 & 0.0 \\
+Qwen2.5 & en / reason in English & 91.9 [90.3, 93.3] & 0.0 & 0.0 \\
+Qwen2.5 & en / reason in Chinese & 89.4 [87.6, 91.0] & 2.1 & 0.0 \\
+Qwen2.5 & zh / none & 80.4 [78.1, 82.5] & 0.1 & 0.0 \\
+Qwen2.5 & zh / reason in Chinese & 82.5 [80.3, 84.5] & 0.1 & 0.0 \\
+Qwen2.5 & zh / reason in English & 83.4 [81.2, 85.3] & 0.7 & 0.2 \\
+Qwen2.5 & zh / none, Chinese prefill & 81.6 [79.4, 83.7] & 0.1 & 0.0 \\
+\midrule
+Llama-3.1 & en / none & 83.8 [81.7, 85.8] & 0.0 & 0.0 \\
+Llama-3.1 & en / reason in English & 86.5 [84.5, 88.3] & 0.0 & 0.0 \\
+Llama-3.1 & en / reason in Chinese & 75.0 [72.6, 77.4] & 3.3 & 0.5 \\
+Llama-3.1 & zh / none & 66.0 [63.3, 68.6] & 0.2 & 0.0 \\
+Llama-3.1 & zh / reason in Chinese & 67.8 [65.2, 70.4] & 0.2 & 0.2 \\
+Llama-3.1 & zh / reason in English & 71.0 [68.5, 73.5] & 95.9 & 98.0 \\
+Llama-3.1 & zh / reason in English, +before & 70.0 [67.4, 72.5] & 84.4 & 89.8 \\
+Llama-3.1 & zh / reason in English, +system & 69.4 [66.7, 71.9] & 99.3 & 99.8 \\
+Llama-3.1 & zh / none, Chinese prefill & 60.8 [58.1, 63.5] & 0.3 & 0.1 \\
+\midrule
+Qwen3 & en / none & 96.2 [94.9, 97.1] & 0.0 & 0.0 \\
+Qwen3 & en / reason in English & 96.9 [95.8, 97.7] & 0.0 & 0.0 \\
+Qwen3 & en / reason in Chinese & 96.4 [95.2, 97.3] & 4.3 & 8.5 \\
+Qwen3 & zh / none & 89.6 [87.8, 91.2] & 0.0 & 0.2 \\
+Qwen3 & zh / reason in Chinese & 89.0 [87.1, 90.6] & 0.0 & 0.0 \\
+Qwen3 & zh / reason in English & 90.2 [88.5, 91.8] & 9.4 & 19.2 \\
+Qwen3 & zh / reason in English, +before & 90.3 [88.6, 91.8] & 19.2 & 28.7 \\
+Qwen3 & zh / reason in English, +system & 89.3 [87.4, 90.9] & 40.7 & 45.9 \\
+Qwen3 & zh / none, Chinese prefill & 86.6 [84.6, 88.3] & 0.1 & 0.1 \\
+\midrule
+R1-Distill & en / none & 88.7 [86.8, 90.4] & 0.0 & 0.0 \\
+R1-Distill & en / reason in English & 88.2 [86.3, 89.8] & 0.0 & 0.0 \\
+R1-Distill & en / reason in Chinese & 87.0 [85.1, 88.8] & 22.8 & 20.6 \\
+R1-Distill & zh / none & 81.2 [78.9, 83.3] & 0.1 & 0.0 \\
+R1-Distill & zh / reason in Chinese & 79.6 [77.3, 81.7] & 0.1 & 0.2 \\
+R1-Distill & zh / reason in English & 81.4 [79.1, 83.4] & 99.1 & 99.2 \\
+R1-Distill & zh / reason in English, +before & 82.0 [79.8, 84.0] & 99.7 & 99.8 \\
+R1-Distill & zh / reason in English, +system & 81.0 [78.8, 83.1] & 99.5 & 99.7 \\
+R1-Distill & zh / none, Chinese prefill & 78.4 [76.0, 80.6] & 0.1 & 0.0 \\
+\bottomrule
+\end{tabular}
+\caption{All conditions, 1,250 generations each. Accuracy CIs are Wilson intervals.
+Off-language share: share of language units (Han characters and Latin words) not in the
+expected language. Traces off-language: share of traces with at least one off-language
+step.}
+\label{tab:full}
+\end{table*}
+
+Table~\ref{tab:full} lists every condition. Figure~\ref{fig:position} shows the share of
+steps in the non-instructed language by relative position, and Figure~\ref{fig:forced}
+the accuracy changes of Table~\ref{tab:forced}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_position.png}
+\caption{Share of steps outside the instructed language by relative position in the
+trace. It includes traces that are off-language from their first step, so it shows which
+language each part of the trace is in, not the risk of a new switch.}
+\label{fig:position}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/fig_counterfactual.png}
+\caption{Accuracy change under each forced condition relative to Chinese questions
+without an instruction, with 95\% bootstrap CIs over questions.}
+\label{fig:forced}
+\end{figure*}
+
+\section{Example traces}
+\label{app:examples}
+
+Chinese text is translated; text the model wrote in English is quoted. Each step shows
+its automatic label as [language $|$ role], and the arrow marks the first step outside
+the instructed language. Elided steps are marked ``\ldots''.
+
+\paragraph{Example 1: Qwen3, Chinese question asked to reason in English; Chinese from
+the first step, answer in English} (question 142, correct).
+\emph{Question:} Jordan plays video games for 2 hours a day. He also has a part-time job
+that pays \$10 per hour. If Jordan spent his gaming time working, how much would he earn
+in a week?
+\begin{small}
+\begin{verbatim}
+ 0 [zh|plan]    Okay, now I need to solve this
+                problem.                    <- first
+ 1 [zh|restate] The problem says Jordan plays video
+                games 2 hours a day, and he has a
+                part-time job paying $10 per hour.
+   ...
+10 [zh|compute, key] Then the wage is $10, so
+                total "earnings" is 14 hours x
+                $10/hour = $140.
+   ...
+18 [zh|final]   So the answer should be $140.
+Answer (in English): "Jordan spends 2 hours daily
+playing video games. ... Weekly earnings:
+$20/day x 7 days = $140. Answer: 140"
+\end{verbatim}
+\end{small}
+
+\paragraph{Example 2: Llama-3.1, Chinese question asked to reason in English; switches
+after one English word} (question 105, correct).
+\emph{Question:} Cody ate three times as many cookies as Amir. If Amir ate 5 cookies,
+how many cookies did they eat in total?
+\begin{small}
+\begin{verbatim}
+0 [mixed|plan]    "Let's" + (zh) analyze this
+                  problem:
+2 [zh|restate]    Amir ate 5 cookies.    <- first
+4 [zh|compute]    Cody ate three times as many,
+                  so 3 * 5 = 15 cookies.
+6 [zh|compute, key] In total 5 + 15 = 20 cookies.
+7 [final]         "Answer: 20"
+\end{verbatim}
+\end{small}
+
+\paragraph{Example 3: R1-Distill, Chinese question asked to reason in English with the
+instruction also in the system prompt; thinks in Chinese, answers in English}
+(question 168, correct).
+\emph{Question:} Jimmy has \$2 more than twice as much money as Ethel. If Ethel has \$8,
+how much money does Jimmy have now?
+\begin{small}
+\begin{verbatim}
+0 [zh|restate] First, Jimmy's money is $2 more
+               than twice Ethel's.       <- first
+1 [zh|restate] Ethel has $8.
+2 [zh|compute] Jimmy's money = Ethel's x 2 + $2.
+3 [zh|other]   So Jimmy has $18.
+Answer (in English): "Let's solve the problem
+step by step. Given: Jim has twice as much money
+as Elsa, plus $2. Elsa has $8. ..."
+\end{verbatim}
+\end{small}
+
+\paragraph{Example 4: Qwen3, Chinese question asked to reason in English; switches while
+restating the problem} (question 152, correct).
+\emph{Question:} Carl bought 10 packs of cookies. Each pack has 6 cookies. Each cookie
+costs \$0.10. If Carl pays with a \$10 bill, how much change will he receive?
+\begin{small}
+\begin{verbatim}
+ 0 [mixed|restate] "Okay, let's see." + (zh) Carl
+                   bought 10 packs, 6 per pack.
+ 1 [zh|restate]    Each cookie is $0.10.  <- first
+ 2 [zh|restate]    He pays $10; we need the change.
+   ...
+10 [zh|compute, key] The change is $10 - $6 = $4.
+Answer (in Chinese): ... Answer: 4.00
+\end{verbatim}
+\end{small}
+
+\end{document}

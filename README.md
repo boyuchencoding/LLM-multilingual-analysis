@@ -12,7 +12,7 @@ as a control:
 - whether forcing the reasoning language (instructions, prefilling, repeated
   instructions) changes accuracy.
 
-The write-up is in `report/draft.md`.
+The paper is in `report/paper/` (`main.tex`, ACL format).
 
 ## Layout
 - `src/prompts.py`  prompts for each instruction, prefill openers, instruction placement

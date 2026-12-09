@@ -5,3 +5,9 @@ results/*
 !results/.gitkeep
 logs/*
 !logs/.gitkeep
+report/paper/*.aux
+report/paper/*.log
+report/paper/*.bbl
+report/paper/*.blg
+report/paper/*.out
+report/paper/*.pdf
