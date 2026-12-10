@@ -487,6 +487,12 @@ right after the opening think tag for reasoning models. In the instruction-posit
 experiment, the extra copy is ``Please reason step by step in English.'', placed before
 the question or as the system prompt.
 
+\paragraph{Generation settings.} All generations use vLLM with bfloat16 weights,
+temperature 0.6, top-$p$ 1.0 and 5 samples per question. The maximum generation length is
+4,096 tokens for the instruction-tuned models and 8,192 tokens for the reasoning models.
+Prompts are formatted with each model's own chat template; Qwen3 runs with thinking mode
+enabled.
+
 \section{Hazard model}
 \label{app:hazard}
 
@@ -514,8 +520,9 @@ Llama-3.1 & zh/en +system &  100 &  98 & 0.82 & 0.69 & 0.83 \\
 \end{tabular}}
 \caption{Relative effects of position (per doubling of the step index) and of a
 restatement step on the per-step risk of the first switch, and the $p$-value of
-difficulty. All position and restatement effects have $p < 0.02$ except
-$^\dagger$ ($p = 0.18$).}
+difficulty. Traces: traces that start in the expected language (the rest are
+off-language from their first step); Switches: first switches among them. All position
+and restatement effects have $p < 0.02$ except $^\dagger$ ($p = 0.18$).}
 \label{tab:hazard}
 \end{table}
 
@@ -571,7 +578,8 @@ R1-Distill & zh / none, Chinese prefill & 78.4 [76.0, 80.6] & 0.1 & 0.0 \\
 \caption{All conditions, 1,250 generations each. Accuracy CIs are Wilson intervals.
 Off-language share: share of language units (Han characters and Latin words) not in the
 expected language. Traces off-language: share of traces with at least one off-language
-step.}
+step. A nonzero share with no off-language trace means the other language appears only
+within mixed steps.}
 \label{tab:full}
 \end{table*}
 
@@ -596,9 +604,10 @@ without an instruction, with 95\% bootstrap CIs over questions.}
 \section{Example traces}
 \label{app:examples}
 
-Chinese text is translated; text the model wrote in English is quoted. Each step shows
-its automatic label as [language $|$ role], and the arrow marks the first step outside
-the instructed language. Elided steps are marked ``\ldots''.
+Chinese text is translated, and Example 2 also shows the original; text the model wrote
+in English is quoted. Each step shows its automatic label as [language $|$ role], and
+the arrow marks the first step outside the instructed language. Elided steps are marked
+``\ldots''.
 
 \paragraph{Example 1: Qwen3, Chinese question asked to reason in English; Chinese from
 the first step, answer in English} (question 142, correct).
@@ -646,6 +655,9 @@ cookies did they eat in total?)}
   & \emph{(Two people ate cookies, so in total they ate 5 + 15 = 20 cookies.)} \\
 7 & [final] Answer: 20 \\
 \end{tabular}
+
+\smallskip
+\noindent Steps 1, 3 and 5 are the list numbers ``1.'', ``2.'' and ``3.''.
 \end{small}
 \end{CJK}
 
@@ -679,6 +691,7 @@ costs \$0.10. If Carl pays with a \$10 bill, how much change will he receive?
  2 [zh|restate]    He pays $10; we need the change.
    ...
 10 [zh|compute, key] The change is $10 - $6 = $4.
+   ...
 Answer (in Chinese): ... Answer: 4.00
 \end{verbatim}
 \end{small}
