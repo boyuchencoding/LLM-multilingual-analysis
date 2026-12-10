@@ -10,6 +10,8 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{amsmath}
+\usepackage{CJKutf8}
+\raggedbottom
 \makeatletter
 \setlength{\@fptop}{0pt}
 \makeatother
@@ -619,20 +621,29 @@ $20/day x 7 days = $140. Answer: 140"
 \end{small}
 
 \paragraph{Example 2: Llama-3.1, Chinese question asked to reason in English; switches
-after one English word} (question 105, correct).
-\emph{Question:} Cody ate three times as many cookies as Amir. If Amir ate 5 cookies,
-how many cookies did they eat in total?
+after one English word} (question 105, correct). Original text with translations in
+italics.
+\begin{CJK}{UTF8}{gbsn}
+\emph{Question:} 科迪吃的饼干数量是阿米尔的三倍。如果阿米尔吃了 5 片饼干，他们一共吃了多少饼干？
+\emph{(Cody ate three times as many cookies as Amir. If Amir ate 5 cookies, how many
+cookies did they eat in total?)}
+
+\smallskip
+\noindent
 \begin{small}
-\begin{verbatim}
-0 [mixed|plan]    "Let's" + (zh) analyze this
-                  problem:
-2 [zh|restate]    Amir ate 5 cookies.    <- first
-4 [zh|compute]    Cody ate three times as many,
-                  so 3 * 5 = 15 cookies.
-6 [zh|compute, key] In total 5 + 15 = 20 cookies.
-7 [final]         "Answer: 20"
-\end{verbatim}
+\begin{tabular}{@{}r p{0.83\columnwidth}@{}}
+0 & [mixed $|$ plan] Let's 分析一下这个问题： \\
+  & \emph{(Let's analyze this problem:)} \\
+2 & [zh $|$ restate] 阿米尔吃了 5 片饼干。 $\leftarrow$ first \\
+  & \emph{(Amir ate 5 cookies.)} \\
+4 & [zh $|$ compute] 科迪吃的饼干数量是阿米尔的三倍，所以科迪吃了 3 * 5 = 15 片饼干。 \\
+  & \emph{(Cody ate three times as many cookies as Amir, so Cody ate 3 * 5 = 15.)} \\
+6 & [zh $|$ compute, key] 一共有两个人吃了饼干，所以总共吃了 5 + 15 = 20 片饼干。 \\
+  & \emph{(Two people ate cookies, so in total they ate 5 + 15 = 20 cookies.)} \\
+7 & [final] Answer: 20 \\
+\end{tabular}
 \end{small}
+\end{CJK}
 
 \paragraph{Example 3: R1-Distill, Chinese question asked to reason in English with the
 instruction also in the system prompt; thinks in Chinese, answers in English}
