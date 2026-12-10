@@ -10,6 +10,9 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{amsmath}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
 
 \title{Held by the Question: Reasoning-Language Consistency\\ of LLMs on Chinese Math Problems}
 
@@ -577,10 +580,7 @@ the accuracy changes of Table~\ref{tab:forced}.
 trace. It includes traces that are off-language from their first step, so it shows which
 language each part of the trace is in, not the risk of a new switch.}
 \label{fig:position}
-\end{figure*}
-
-\begin{figure*}[t]
-\centering
+\vspace{1.5em}
 \includegraphics[width=0.75\textwidth]{figures/fig_counterfactual.png}
 \caption{Accuracy change under each forced condition relative to Chinese questions
 without an instruction, with 95\% bootstrap CIs over questions.}
