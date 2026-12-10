@@ -86,12 +86,16 @@ conditions, accuracy changes follow changes in reasoning length.
 \citet{shi2023mgsm} introduced MGSM, human translations of GSM8K
 \citep{cobbe2021gsm8k} problems into ten languages, and found that reasoning in English
 is often competitive with or better than reasoning in the question's language.
-\citet{barua2025longcot} study long chains of thought across languages with Qwen2.5 and
-Qwen3, comparing native-language and English reasoning mainly by accuracy.
+\citet{barua2025longcot} study long chain-of-thought reasoning across languages with
+Qwen2.5-7B and Qwen3-8B-Base, comparing reasoning in English about non-English inputs with
+reasoning in the target language, and find that the gap between the two is largest on
+long, multi-step math problems.
 
 \paragraph{Language consistency of reasoning.}
-\citet{learnglobally2025} define language accuracy and joint accuracy on MGSM and propose
-training to keep the reasoning in the question's language. The DeepSeek-R1 report notes
+\citet{hwang2025learn} evaluate whether reasoning traces are written in the language of
+the input, introduce a multilingual factual-reasoning benchmark, and report that models
+tend to reason in English even when prompted in other languages; they propose training
+with a language-consistency reward to align the reasoning with the input language. The DeepSeek-R1 report notes
 language mixing in reasoning traces and adds a language-consistency reward during
 training \citep{deepseek2025r1}.
 
@@ -407,9 +411,11 @@ making the instruction more prominent.
 
 \paragraph{The question language is a strong default.} On Chinese questions, none of the
 four models moves its reasoning into English on its own, including the two reasoning
-models and the mostly English-trained Llama-3.1. Whatever role English-like internal
-representations play, they do not surface as English text in the reasoning of these
-models on this task.
+models and the mostly English-trained Llama-3.1. This differs from the tendency to reason
+in English reported for other languages \citep{hwang2025learn}; Chinese is a high-resource
+language for all four models, which may explain the difference. Whatever role English-like
+internal representations play, they do not surface as English text in the reasoning of
+these models on this task.
 
 \paragraph{Instructions about the reasoning language are weak and asymmetric.} The same
 model can follow a request to reason in Chinese on an English question yet ignore a
