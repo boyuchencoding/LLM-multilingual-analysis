@@ -67,8 +67,8 @@ We evaluate Qwen2.5-7B-Instruct, Llama-3.1-8B-Instruct, Qwen3-8B and
 DeepSeek-R1-Distill-Qwen-7B on the 250 problems of MGSM in Chinese, with the English
 version as a control. We vary the instruction (none, reason in Chinese, reason in
 English), force a Chinese opening by prefilling, and repeat the instruction in different
-positions. We label the language of every reasoning step in 42,500 generations. Our
-findings are:
+positions. We label the language of every reasoning step in 42,500 generations.\footnote{Code and analysis scripts: \url{https://github.com/boyuchencoding/LLM-multilingual-analysis}.}
+Our findings are:
 \begin{itemize}
 \setlength\itemsep{0pt}
 \item \textbf{No spontaneous switch.} Without an instruction, every model reasons in
