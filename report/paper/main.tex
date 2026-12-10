@@ -74,7 +74,7 @@ findings are:
 \item \textbf{No spontaneous switch.} Without an instruction, every model reasons in
 Chinese on Chinese questions.
 \item \textbf{The question holds, asymmetrically.} Asked to reason in English on Chinese
-questions, Llama-3.1 and R1-Distill keep reasoning in Chinese in 98--99\% of traces, yet
+questions, Llama-3.1 and R1-Distill still write Chinese in 98--99\% of traces, yet
 Llama-3.1 follows the opposite request almost always. For R1-Distill, the thinking is
 harder to steer than the answer.
 \item \textbf{Departures are drift, not decisive steps.} Departures happen early and most
@@ -229,7 +229,8 @@ questions, by 6.6 to 17.8 points, but this gap does not come with a move to Engl
 
 \paragraph{The question language holds, asymmetrically.} Asked to reason in English on a
 Chinese question, Qwen2.5 almost always complies, Qwen3 leaves English in 19.2\% of
-traces, and Llama-3.1 and R1-Distill reason in Chinese in 98.0\% and 99.2\% of traces.
+traces, and Llama-3.1 and R1-Distill write Chinese steps in 98.0\% and 99.2\% of traces,
+with 96\% and 99\% of their reasoning in Chinese.
 The opposite request is followed far more often: asked to reason in Chinese on an English
 question, Llama-3.1 departs in 0.5\% of traces, Qwen3 in 8.5\% and R1-Distill in 20.6\%.
 Llama-3.1 can reason in Chinese on request, but a Chinese question keeps it in Chinese
@@ -238,7 +239,7 @@ against an English instruction.
 \paragraph{Thinking is harder to steer than answering.} For R1-Distill the instruction
 reaches the answer more than the reasoning. With the instruction repeated in the system
 prompt, 99.7\% of its traces still think in Chinese, yet 36.7\% of its final answers are
-in English, against 1.7\% without the repetition.
+no longer in Chinese, against 1.7\% without the repetition.
 
 \subsection{Where does the language change?}
 \label{sec:where}
@@ -289,15 +290,17 @@ Within a question, the risk of switching grows with position: a doubling of the 
 index raises the per-step risk by 34\% of its average for Qwen3 and by 48\% for Llama-3.1
 (both $p < 0.001$). Restatement steps add a risk of 3.0 times the average for Qwen3 and
 1.4 times for Llama-3.1 (both $p < 0.001$). Once position and role are controlled,
-difficulty does not predict switching (Qwen3 $p = 0.65$, Llama-3.1 $p = 0.18$). The same
-pattern holds with the instruction repeated (Appendix~\ref{app:hazard}). R1-Distill has
+difficulty does not predict switching (Qwen3 $p = 0.65$, Llama-3.1 $p = 0.18$). Position
+and restatement effects hold with the instruction repeated as well; difficulty is
+significant only for Llama-3.1 with the instruction placed before the question
+($p = 0.02$; Appendix~\ref{app:hazard}). R1-Distill has
 too few mid-trace switches for this analysis.
 
-\paragraph{Switching and accuracy.} Traces that switch are less accurate overall, but
-this reflects which questions they come from. Comparing samples of the same question,
-switched and unswitched samples do not differ reliably (Qwen3: $-2.8$ points, 95\% CI
-$[-7.0, +1.3]$, 95 questions; R1-Distill on English questions: $+2.5$, $[-2.2, +7.7]$, 86
-questions).
+\paragraph{Switching and accuracy.} For Qwen3, traces that switch are less accurate
+overall (74.2\% against 94.0\%), but this reflects which questions they come from.
+Comparing samples of the same question, switched and unswitched samples do not differ
+reliably (Qwen3: $-2.8$ points, 95\% CI $[-7.3, +1.3]$, 95 questions; R1-Distill on English
+questions: $+2.5$, $[-2.2, +7.7]$, 86 questions).
 
 \subsection{Can the switch be predicted from the question?}
 
@@ -426,7 +429,7 @@ these models on this task.
 \paragraph{Instructions about the reasoning language are weak and asymmetric.} The same
 model can follow a request to reason in Chinese on an English question yet ignore a
 request to reason in English on a Chinese question. The question text pulls harder than
-the instruction, and for reasoning models the pull is strongest in the thinking.
+the instruction, and for R1-Distill the pull is strongest in the thinking.
 
 \paragraph{Departures look like drift toward the question.} When a trace leaves the
 instructed language, it does so early, most often while restating the problem, and the
@@ -438,12 +441,12 @@ opening, while restating the problem; in another Qwen3 trace reasoning in Englis
 only Chinese step is a verbatim quotation of the question, after which the model
 returns to English.
 
-\paragraph{Language matters less than length.} Departures do not reduce accuracy within
-a question, and interventions on the reasoning language move accuracy in the direction
-of the change in reasoning length. For a reader who wants reasoning they can check, the
-practical message is reassuring: on Chinese questions these models reason in Chinese by
-default, and asking them to reason in English brings no reliable gain beyond what longer
-reasoning gives. For evaluation, comparisons of reasoning languages should check whether
+\paragraph{Language matters less than length.} Departures do not reliably reduce accuracy
+within a question, and interventions on the reasoning language move accuracy in the
+direction of the change in reasoning length. For a reader who wants reasoning they can
+check, the practical message is reassuring: on Chinese questions these models reason in
+Chinese by default, and the gains we observe from asking for English reasoning come with
+longer reasoning, even when the model keeps reasoning in Chinese (Llama-3.1). For evaluation, comparisons of reasoning languages should check whether
 an intervention also changes how much the model writes.
 
 \section*{Limitations}
