@@ -34,13 +34,14 @@ instructions about the reasoning language, with a forced Chinese opening, and wi
 repeated instructions. Without instructions, no model switches to English: the question
 language sets the reasoning language. Asked to reason in English on Chinese questions,
 two of the four models keep reasoning in Chinese in almost every trace, although they
-follow the opposite request. Where the reasoning leaves the instructed language, it does
-so early and while restating the problem, and its risk grows with the length of the
-reasoning rather than with problem difficulty; repeating the instruction does not reduce
-it. Forcing the reasoning language changes accuracy mainly through how much the model
-writes: across conditions that keep the language fixed, accuracy moves with reasoning
-length in 10 of 10 cases. For these models, the language of reasoning is held by the
-question and has little effect of its own on correctness.
+largely follow the opposite request. Where the reasoning leaves the instructed language,
+it does so early and while restating the problem; within a question, its risk grows the
+further the model has written, while problem difficulty adds no predictive power, and
+repeating the instruction does not prevent it. Accuracy changes under these
+interventions track how much the model writes: across conditions that keep the reasoning
+language unchanged, accuracy moves in the same direction as reasoning length in 10 of 10
+cases. For these models, the language of reasoning is set by the question, and we find
+little evidence that it affects correctness on its own.
 \end{abstract}
 
 \section{Introduction}
@@ -74,15 +75,15 @@ findings are:
 Chinese on Chinese questions.
 \item \textbf{The question holds, asymmetrically.} Asked to reason in English on Chinese
 questions, Llama-3.1 and R1-Distill keep reasoning in Chinese in 98--99\% of traces, yet
-Llama-3.1 follows the opposite request almost always. For reasoning models the thinking
-is harder to steer than the answer.
+Llama-3.1 follows the opposite request almost always. For R1-Distill, the thinking is
+harder to steer than the answer.
 \item \textbf{Departures are drift, not decisive steps.} Departures happen early and most
 often while restating the problem, not at the key computation. Within a question, their
-risk grows with the length of the reasoning; difficulty adds nothing once length is
-controlled, and repeating the instruction does not reduce them.
-\item \textbf{Length, not language, moves accuracy.} A forced Chinese opening lowers
-accuracy for three models, but it does so by shortening the reasoning; across
-conditions, accuracy changes follow changes in reasoning length.
+risk grows the further the model has written; difficulty adds no predictive power once
+position is controlled, and repeating the instruction does not prevent them.
+\item \textbf{Accuracy follows length, not language.} A forced Chinese opening lowers
+accuracy for three models and also shortens their reasoning; across conditions, changes
+in accuracy follow changes in reasoning length.
 \end{itemize}
 
 \section{Related Work}
@@ -93,8 +94,8 @@ conditions, accuracy changes follow changes in reasoning length.
 is often competitive with or better than reasoning in the question's language.
 \citet{barua2025longcot} study long chain-of-thought reasoning across languages with
 Qwen2.5-7B and Qwen3-8B-Base, comparing reasoning in English about non-English inputs with
-reasoning in the target language, and find that the gap between the two is largest on
-long, multi-step math problems.
+reasoning in the target language; they find that scaling benefits English reasoning more
+than target-language reasoning, especially on long, multi-step math problems.
 
 \paragraph{Language consistency of reasoning.}
 \citet{hwang2025learn} evaluate whether reasoning traces are written in the language of
@@ -403,7 +404,7 @@ off-language step by instruction placement, overall and by tertile of reasoning 
 
 If departures from the instructed language arose because the instruction loses its
 influence over a long trace, a second copy of the instruction should reduce them, most of
-all in long traces. It does not (Table~\ref{tab:position}). For Qwen3, the extra copy
+all in long traces. It largely does not (Table~\ref{tab:position}). For Qwen3, the extra copy
 increases departures from English at every length. For R1-Distill it has no effect. For
 Llama-3.1, the copy placed before the question makes more traces open in English (the
 share off-language from the first step falls from 57.8\% to 16.8\%), but most of them
@@ -429,8 +430,8 @@ the instruction, and for reasoning models the pull is strongest in the thinking.
 
 \paragraph{Departures look like drift toward the question.} When a trace leaves the
 instructed language, it does so early, most often while restating the problem, and the
-risk grows as the model keeps writing. Repeating the instruction does not counter this,
-and for Qwen3 even increases it. Re-reading the question seems to pull the model back
+risk grows as the model keeps writing. Repeating the instruction does little to counter
+this, and for Qwen3 even increases it. Re-reading the question seems to pull the model back
 into the question's language, and longer reasoning offers more occasions for this.
 Example~4 (Appendix~\ref{app:examples}) switches in the sentence after an English
 opening, while restating the problem; in another Qwen3 trace reasoning in English, the
